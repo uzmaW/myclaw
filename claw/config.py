@@ -42,6 +42,12 @@ class Settings(BaseSettings):
     python_timeout: float = 30.0
     shell_timeout: float = 60.0
 
+    # sub-agents — hard ceilings applied on top of each specialist's own limits, so an
+    # operator on a loaded box can clamp how far a delegated task is allowed to run
+    # without editing the catalog.
+    subagent_max_steps: int = 8
+    subagent_history_messages: int = 12
+
     # rag — sentence-transformer-mini tops out at 512 tokens (n_ctx_train), and dense
     # CSV text tokenises at ~0.5 tokens/char, so chunks stay well under that.
     chunk_size: int = 800

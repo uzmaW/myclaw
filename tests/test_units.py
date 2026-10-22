@@ -440,3 +440,23 @@ def test_delegate_rejects_unknown_agent(ctx: ToolContext):
     result = asyncio.run(call_tool("delegate", {"agent": "wizard", "task": "do stuff"}, ctx))
     assert result.ok is False
     assert "Unknown sub-agent" in result.output
+
+
+def test_subagent_limits_are_clamped_by_config():
+    from dataclasses import dataclass
+
+    from claw.core.subagents import DATA_ANALYST, FORECASTING, effective_limits
+
+    @dataclass
+    class _Cfg:
+        subagent_max_steps: int
+        subagent_history_messages: int
+
+    # generous ceilings leave the specialist's own limits untouched
+    assert effective_limits(DATA_ANALYST, _Cfg(8, 12)) == (DATA_ANALYST.max_steps, 4)
+    assert effective_limits(FORECASTING, _Cfg(8, 12)) == (FORECASTING.max_steps, 4)
+    # a tight ceiling wins over the specialist's own limit
+    assert effective_limits(DATA_ANALYST, _Cfg(2, 1)) == (2, 1)
+    assert effective_limits(FORECASTING, _Cfg(3, 1)) == (3, 1)
+    # a ceiling of zero would make the sub-agent useless, so it floors at 1
+    assert effective_limits(DATA_ANALYST, _Cfg(0, 0)) == (1, 1)

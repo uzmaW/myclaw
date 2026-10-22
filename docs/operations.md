@@ -34,6 +34,8 @@ Every setting is an environment variable with the `CLAW_` prefix; put overrides 
 |---|---|---|
 | `CLAW_MAX_STEPS` | `8` | tool rounds per user turn; after it, a summarising call answers |
 | `CLAW_HISTORY_MESSAGES` | `14` | recent messages replayed to the model |
+| `CLAW_SUBAGENT_MAX_STEPS` | `8` | ceiling on a sub-agent's tool rounds; the lower of this and the specialist's own `max_steps` wins |
+| `CLAW_SUBAGENT_HISTORY_MESSAGES` | `12` | ceiling on a sub-agent's replayed history; same lower-of rule |
 | `CLAW_AUTO_APPROVE` | `0` | `1` skips privileged-tool prompts (sandbox only) |
 | `CLAW_APPROVAL_TIMEOUT` | `90` | seconds before an unanswered dialog counts as *deny* |
 | `CLAW_TOOL_OUTPUT_LIMIT` | `6000` | chars of tool output handed back to the model |

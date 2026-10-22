@@ -76,6 +76,19 @@ def get_sub_agent(name: str) -> SubAgent | None:
     return CATALOG.get((name or "").strip().lower())
 
 
+def effective_limits(spec: SubAgent, cfg) -> tuple[int, int]:
+    """Clamp a specialist's own limits by the operator's ceilings.
+
+    A loaded CPU box can be capped globally (CLAW_SUBAGENT_MAX_STEPS /
+    CLAW_SUBAGENT_HISTORY_MESSAGES) without editing the catalog; the lower of the
+    specialist's limit and the ceiling wins.
+    """
+    return (
+        max(1, min(spec.max_steps, cfg.subagent_max_steps)),
+        max(1, min(spec.history_messages, cfg.subagent_history_messages)),
+    )
+
+
 def catalog_text() -> str:
     lines = []
     for agent in CATALOG.values():
@@ -83,4 +96,12 @@ def catalog_text() -> str:
     return "\n".join(lines) or "(no sub-agents installed)"
 
 
-__all__ = ["SubAgent", "CATALOG", "DATA_ANALYST", "FORECASTING", "get_sub_agent", "catalog_text"]
+__all__ = [
+    "SubAgent",
+    "CATALOG",
+    "DATA_ANALYST",
+    "FORECASTING",
+    "get_sub_agent",
+    "catalog_text",
+    "effective_limits",
+]

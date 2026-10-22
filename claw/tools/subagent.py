@@ -8,7 +8,7 @@ box every sub-agent turn is a full model call — keep tasks small.
 from __future__ import annotations
 
 from ..core import session as sessions
-from ..core.subagents import CATALOG, catalog_text, get_sub_agent
+from ..core.subagents import CATALOG, catalog_text, effective_limits, get_sub_agent
 from ..config import get_settings
 from .base import ToolContext, ToolResult, tool
 
@@ -70,10 +70,12 @@ async def delegate(
     if horizon:
         brief += f"\nForecast horizon: {horizon} steps"
 
-    settings = get_settings().model_copy(
+    cfg = get_settings()
+    max_steps, history_messages = effective_limits(spec, cfg)
+    settings = cfg.model_copy(
         update={
-            "max_steps": spec.max_steps,
-            "history_messages": spec.history_messages,
+            "max_steps": max_steps,
+            "history_messages": history_messages,
         }
     )
     sub_ctx = ToolContext(
