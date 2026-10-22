@@ -64,6 +64,7 @@ class Agent:
         approver: APPROVER | None = None,
         on_event: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
         auto_approve: bool | None = None,
+        system_extra: str = "",
     ):
         ensure_dirs()
         settings = get_settings()
@@ -84,6 +85,7 @@ class Agent:
         self.settings = settings
         self.llm = llm or LLMClient()
         self.on_event = on_event
+        self.system_extra = (system_extra or "").strip()
 
     async def _emit(self, event: dict[str, Any]) -> None:
         if self.on_event:
@@ -97,7 +99,7 @@ class Agent:
             return []
 
     def _system_prompt(self, memories_text: str, skills: list) -> str:
-        return SYSTEM_TEMPLATE.format(
+        prompt = SYSTEM_TEMPLATE.format(
             workspace=self.settings.workspace,
             date=datetime.now().strftime("%A, %d %B %Y"),
             files=file_inventory(),
@@ -105,6 +107,9 @@ class Agent:
             memories=memories_text or "(empty)",
             skills=render_skills(skills) or "- (none)",
         )
+        if self.system_extra:
+            prompt += f"\n\n## Specialist role\n{self.system_extra}\n"
+        return prompt
 
     async def run(
         self,

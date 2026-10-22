@@ -9,8 +9,9 @@ Built on the three-tier stack:
 
 | Tier | What it is here |
 |------|-----------------|
-| **Tools** | 21 registered tools — file I/O, `profile_csv` / `query_data` (DuckDB) / `make_chart`, `read_pdf` / `pdf_tables`, `run_python`, gated `run_shell`, `rag_ingest` / `rag_search`, `remember` / `recall_memory`, `send_email` (Go SMTP sender) |
-| **Skills** | `claw/skills/*.md` — self-contained workflows injected into the system prompt (`csv-analysis`, `pdf-workflow`, `rag-retrieval`, `report-writer`, always-on `tool-discipline`) |
+| **Tools** | 23 registered tools — file I/O, `profile_csv` / `query_data` (DuckDB) / `make_chart`, `forecast_series` (backtested projections), `read_pdf` / `pdf_tables`, `run_python`, gated `run_shell`, `rag_ingest` / `rag_search`, `remember` / `recall_memory`, `send_email` (Go SMTP sender), `delegate` (sub-agents) |
+| **Skills** | `claw/skills/*.md` — self-contained workflows injected into the system prompt (`csv-analysis`, `pdf-workflow`, `rag-retrieval`, `report-writer`, `forecasting`, always-on `tool-discipline`) |
+| **Sub-agents** | `claw/core/subagents.py` — `data_analyst` and `forecasting_specialist` run their own tool loop with a narrow tool set and return one written report |
 | **Claw** | the agent loop: streams a completion, dispatches tool calls, enforces approval gates, recalls memory, persists every session |
 
 ## Services
@@ -130,10 +131,13 @@ claw/
   core/session.py      session/message persistence, OpenAI-format history
   core/memory.py       semantic memory recall + workspace inventory
   core/skills.py       markdown skill loader/selector
-  tools/               files, data (pandas/DuckDB/matplotlib), pdf, exec, rag, memory
+  core/subagents.py    specialist sub-agents (data_analyst, forecasting_specialist)
+  tools/               files, data (pandas/DuckDB/matplotlib), forecasting, pdf, exec,
+                       rag, memory, mail (Go sender), sub-agent delegation
   skills/*.md          workflow skills
   cli.py               rich REPL
   web/                 FastAPI (NDJSON streaming) + single-file web UI
+emailer/               Go SMTP sender for the send_email tool (stdlib only)
 scripts/init-db.sql    pgvector schema
 tests/                 unit tests + e2e client
 tmp/                   dev helpers (not shipped): `live_chat.py` drives the web UI in headless

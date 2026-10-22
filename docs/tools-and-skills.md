@@ -2,7 +2,7 @@
 
 ## Tools
 
-21 tools are registered (`GET /api/tools`, or `/tools` in the CLI). Risk levels:
+23 tools are registered (`GET /api/tools`, or `/tools` in the CLI). Risk levels:
 
 * **safe** — runs without asking (still sandboxed to `data/`).
 * **privileged** — always needs approval: `run_shell`, `delete_file`, `rag_forget`.
@@ -75,9 +75,27 @@ Point the stack at your SMTP server with `CLAW_SMTP_HOST` / `CLAW_SMTP_PORT` /
 [operations.md](operations.md)). Inside compose `host.docker.internal` reaches a
 mail server on the host.
 
+### ML & agents
+
+| Tool | Risk | What it does |
+|---|---|---|
+| `forecast_series` | safe | project a numeric column forward with naive / drift / linear / Holt / seasonal-naive models, each backtested on a hold-out window; returns the forecast table, the winning method with its MAE/MAPE, and saves a history+forecast PNG to `outputs/` |
+| `delegate` | safe | hand a self-contained task to a specialist sub-agent (`data_analyst`, `forecasting_specialist`) and get back one written report; the sub-agent runs its own tool loop with a narrow tool set in its own session |
+
+Sub-agents live in `claw/core/subagents.py`. Each one has its own system prompt, tool
+allow-list and step budget:
+
+| Sub-agent | Tools | Best for |
+|---|---|---|
+| `data_analyst` | `profile_csv`, `query_data`, `forecast_series`, `make_chart`, `run_python` | profiling a file, SQL questions, charts, a written report |
+| `forecasting_specialist` | `profile_csv`, `query_data`, `forecast_series`, `make_chart` | time-series projection with honest error reporting |
+
+A sub-agent turn is a full model call — on a CPU-only box that is minutes, so keep
+delegated tasks small and let the sub-agent do the multi-step work in one go.
+
 ## Skills
 
-Five skills ship in `claw/skills/` (`GET /api/skills`, `/skills` in the CLI):
+Six skills ship in `claw/skills/` (`GET /api/skills`, `/skills` in the CLI):
 
 | Skill | Role | Selected when the message contains |
 |---|---|---|
@@ -86,6 +104,7 @@ Five skills ship in `claw/skills/` (`GET /api/skills`, `/skills` in the CLI):
 | `pdf-workflow` | read/summarise/extract from PDFs | pdf, document, pages, extract, summarize, report, table, contract, invoice, paper |
 | `rag-retrieval` | answer over an ingested corpus | search, find, documents, knowledge base, remember when, mentioned, ingest, rag, corpus, folder |
 | `report-writer` | produce a markdown deliverable in `outputs/` | report, write, memo, brief, summary document, deliverable, export as markdown |
+| `forecasting` | time-series projection with backtested models | forecast, predict, projection, trend, next month, next quarter, estimate, extrapolate, outlook, seasonality |
 
 Selected skills are rendered into the `## Active skills` section of the system prompt, so they
 are instructions — not examples the model has to rediscover.

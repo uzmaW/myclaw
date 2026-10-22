@@ -337,3 +337,106 @@ def test_send_email_reports_missing_binary(ctx: ToolContext):
     )
     assert result.ok is False
     assert "not found" in result.output
+
+
+# ---------------------------------------------------------------- forecasting
+def _write_series_csv(tmp_path: Path, values: list[float]) -> str:
+    path = tmp_path / "uploads" / "series.csv"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lines = ["month,revenue"]
+    for i, value in enumerate(values):
+        lines.append(f"2026-{i + 1:02d},{value}")
+    path.write_text("\n".join(lines) + "\n")
+    return "uploads/series.csv"
+
+
+def test_forecast_series_reports_a_backtested_model(ctx: ToolContext, tmp_path: Path):
+    import asyncio
+
+    from claw.tools.base import call_tool
+
+    values = [100.0 + 10.0 * i for i in range(24)]
+    rel = _write_series_csv(tmp_path, values)
+    result = asyncio.run(
+        call_tool(
+            "forecast_series",
+            {"path": rel, "column": "revenue", "horizon": 3, "method": "auto"},
+            ctx,
+        )
+    )
+    assert result.ok is True, result.output
+    assert "method=" in result.output
+    assert "Backtest" in result.output
+    assert "MAPE" in result.output
+    # on a clean linear series drift and linear are both exact; auto may pick either
+    assert result.data["method"] in {"linear", "drift"}
+    forecasts = result.data["forecast"]
+    assert len(forecasts) == 3
+    assert forecasts[0] > values[-1]  # trending up
+    assert abs(forecasts[0] - (100.0 + 10.0 * 24)) < 15.0
+
+
+def test_forecast_series_handles_a_derived_metric(ctx: ToolContext, tmp_path: Path):
+    import asyncio
+
+    from claw.tools.base import call_tool
+
+    path = tmp_path / "uploads" / "orders.csv"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    rows = ["units,unit_price"]
+    for i in range(12):
+        rows.append(f"{i + 1},{100.0 + i}")
+    path.write_text("\n".join(rows) + "\n")
+
+    result = asyncio.run(
+        call_tool(
+            "forecast_series",
+            {"path": "uploads/orders.csv", "column": "units * unit_price", "horizon": 2},
+            ctx,
+        )
+    )
+    assert result.ok is True, result.output
+    assert result.data["method"] in {"naive", "drift", "linear", "holt", "seasonal_naive"}
+
+
+def test_forecast_series_rejects_unknown_column(ctx: ToolContext, tmp_path: Path):
+    import asyncio
+
+    from claw.tools.base import call_tool
+
+    _write_series_csv(tmp_path, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+    result = asyncio.run(
+        call_tool("forecast_series", {"path": "uploads/series.csv", "column": "nope"}, ctx)
+    )
+    assert result.ok is False
+    assert "does not exist" in result.output
+
+
+# ---------------------------------------------------------------- sub-agents
+def test_subagent_catalog_is_well_formed():
+    from claw.core.subagents import CATALOG, catalog_text, get_sub_agent
+
+    assert {"data_analyst", "forecasting_specialist"} <= set(CATALOG)
+    for agent in CATALOG.values():
+        assert agent.description
+        assert agent.tools
+        assert agent.max_steps >= 1
+    assert get_sub_agent("DATA_ANALYST") is CATALOG["data_analyst"]
+    assert get_sub_agent("nope") is None
+    assert "data_analyst" in catalog_text()
+
+
+def test_delegate_tool_is_registered():
+    load_all_tools()
+    assert "delegate" in REGISTRY
+    assert "forecast_series" in REGISTRY
+
+
+def test_delegate_rejects_unknown_agent(ctx: ToolContext):
+    import asyncio
+
+    from claw.tools.base import call_tool
+
+    result = asyncio.run(call_tool("delegate", {"agent": "wizard", "task": "do stuff"}, ctx))
+    assert result.ok is False
+    assert "Unknown sub-agent" in result.output
