@@ -1,0 +1,15 @@
+# machine-local configuration — copy .env.example and edit
+.env
+
+# scratch: recordings, extracted frames, logs, ad-hoc scripts
+tmp/
+
+# workspace: generated artifacts are per-machine; only the demo inputs ship
+data/outputs/
+
+# python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+*.egg-info/

@@ -1,0 +1,109 @@
+name: claw
+
+x-llm-defaults: &llm-defaults
+  image: ghcr.io/ggml-org/llama.cpp:server
+  restart: unless-stopped
+  volumes:
+    - ${CLAW_MODEL_DIR:-/mnt/UUI_HD/softs/jan/data/llamacpp/models}:/models:ro
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: claw
+      POSTGRES_PASSWORD: claw
+      POSTGRES_DB: claw
+    ports:
+      - "${CLAW_DB_PORT:-5436}:5432"
+    volumes:
+      - claw_pgdata:/var/lib/postgresql/data
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/10-claw.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U claw -d claw"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  llm:
+    <<: *llm-defaults
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >
+        exec /app/llama-server
+        --model "$${CLAW_MODEL_FILE}"
+        --host 0.0.0.0 --port 8080
+        --ctx-size "$${CLAW_LLM_CTX}"
+        --threads "$${CLAW_LLM_THREADS}"
+        --parallel 1
+        $${CLAW_LLM_EXTRA_ARGS}
+    environment:
+      CLAW_MODEL_FILE: /models/${CLAW_MODEL:-Jan-v3.5-4B-Q4_K_XL}/model.gguf
+      CLAW_LLM_CTX: ${CLAW_LLM_CTX:-12288}
+      CLAW_LLM_THREADS: ${CLAW_LLM_THREADS:-6}
+      CLAW_LLM_EXTRA_ARGS: ${CLAW_LLM_EXTRA_ARGS:---jinja --no-webui}
+    ports:
+      - "${CLAW_LLM_PORT:-8085}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
+
+  llm-embed:
+    <<: *llm-defaults
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >
+        exec /app/llama-server
+        --model /models/${CLAW_EMBED_MODEL:-sentence-transformer-mini}/model.gguf
+        --embedding --pooling mean
+        --host 0.0.0.0 --port 8080
+        --ctx-size 4096 --batch-size 4096 --ubatch-size 2048
+        --threads 4 --no-webui
+    ports:
+      - "${CLAW_EMBED_PORT:-8086}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 15s
+
+  claw:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      llm:
+        condition: service_healthy
+      llm-embed:
+        condition: service_healthy
+    environment:
+      CLAW_LLM_BASE_URL: http://llm:8080/v1
+      CLAW_EMBED_BASE_URL: http://llm-embed:8080/v1
+      CLAW_DB_URL: postgresql://claw:claw@db:5432/claw
+      CLAW_MODEL: ${CLAW_MODEL:-Jan-v3.5-4B-Q4_K_XL}
+      CLAW_WORKSPACE: /workspace/data
+      CLAW_AUTO_APPROVE: ${CLAW_AUTO_APPROVE:-0}
+      CLAW_MAX_STEPS: ${CLAW_MAX_STEPS:-8}
+      CLAW_TEMPERATURE: ${CLAW_TEMPERATURE:-0.3}
+      CLAW_HISTORY_MESSAGES: ${CLAW_HISTORY_MESSAGES:-14}
+      # a single LLM call: local CPU prefill can need 5+ minutes for a long turn
+      CLAW_LLM_TIMEOUT: ${CLAW_LLM_TIMEOUT:-900}
+      CLAW_CHUNK_SIZE: ${CLAW_CHUNK_SIZE:-800}
+      CLAW_DEBUG: ${CLAW_DEBUG:-0}
+      CLAW_HOST: 0.0.0.0
+      CLAW_PORT: ${CLAW_PORT:-8787}
+    ports:
+      - "${CLAW_PORT:-8787}:8787"
+    volumes:
+      - ./data:/workspace/data
+      - ./claw:/app/claw
+      - ./tests:/app/tests
+    command: ["python", "-m", "claw.web"]
+
+volumes:
+  claw_pgdata:
