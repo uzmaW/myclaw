@@ -1,0 +1,308 @@
+"""Unit tests — no network, no model. Run inside the container: python -m pytest -q"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from claw.config import Settings
+from claw.core.skills import load_skills, render_skills, select_skills
+from claw.llm.client import _parse_tool_block, strip_tool_blocks
+from claw.tools.base import REGISTRY, PRIVILEGED, SAFE, ToolContext, load_all_tools, tool_schemas
+
+
+@pytest.fixture()
+def ctx(tmp_path: Path) -> ToolContext:
+    settings = Settings(workspace=tmp_path, db_url="postgresql://x:y@localhost:5/none")
+    (tmp_path / "outputs").mkdir()
+    return ToolContext(settings=settings, auto_approve=True)
+
+
+# ---------------------------------------------------------------- path safety
+def test_resolve_rejects_escape(ctx: ToolContext, tmp_path: Path):
+    with pytest.raises(PermissionError):
+        ctx.resolve("../../etc/passwd")
+    with pytest.raises(PermissionError):
+        ctx.resolve("/etc/passwd")
+
+
+def test_resolve_allows_relative_and_inside(ctx: ToolContext, tmp_path: Path):
+    assert ctx.resolve("uploads/a.csv") == tmp_path / "uploads" / "a.csv"
+    assert ctx.resolve(str(tmp_path / "ok.txt")) == tmp_path / "ok.txt"
+
+
+# ---------------------------------------------------------------- chunking
+def test_chunk_text_covers_content_and_respects_size():
+    from claw.tools.rag import chunk_text
+
+    text = ("para one. " * 40 + "\n\n" + "para two. " * 40).strip()
+    chunks = chunk_text(text, size=200, overlap=40)
+    assert len(chunks) > 1
+    assert all(len(c) <= 300 for c in chunks)
+    assert chunks[0] in text and chunks[-1] in text
+    assert "para two" in "".join(chunks)
+
+
+def test_chunk_text_short_input_single_chunk():
+    from claw.tools.rag import chunk_text
+
+    assert chunk_text("hello", size=100) == ["hello"]
+    assert chunk_text("   ") == []
+
+
+# ---------------------------------------------------------------- tool registry
+def test_registry_has_expected_tools_and_risks():
+    load_all_tools()
+    for name in ("list_files", "read_file", "write_file", "profile_csv", "query_data",
+                 "make_chart", "read_pdf", "rag_ingest", "rag_search", "remember",
+                 "run_python", "run_shell"):
+        assert name in REGISTRY, f"missing tool {name}"
+    assert REGISTRY["run_shell"].risk == PRIVILEGED
+    assert REGISTRY["delete_file"].risk == PRIVILEGED
+    assert REGISTRY["profile_csv"].risk == SAFE
+
+
+def test_tool_schemas_are_openai_compatible():
+    load_all_tools()
+    for schema in tool_schemas():
+        assert schema["type"] == "function"
+        fn = schema["function"]
+        assert fn["name"] and isinstance(fn["description"], str) and fn["description"].strip()
+        assert fn["parameters"]["type"] == "object"
+        json.dumps(schema)
+
+
+def test_unknown_tool_returns_error(ctx: ToolContext):
+    import asyncio
+
+    from claw.tools.base import call_tool
+
+    res = asyncio.run(call_tool("does_not_exist", {}, ctx))
+    assert res.ok is False and "Unknown tool" in res.output
+
+
+# ---------------------------------------------------------------- file tools
+def test_write_and_read_file_roundtrip(ctx: ToolContext):
+    import asyncio
+
+    from claw.tools.base import call_tool
+
+    asyncio.run(call_tool("write_file", {"path": "outputs/hi.md", "content": "# hi"}, ctx))
+    out = ctx.resolve("outputs/hi.md").read_text()
+    assert out == "# hi"
+    res = asyncio.run(call_tool("read_file", {"path": "outputs/hi.md"}, ctx))
+    assert res.ok and "# hi" in res.output
+
+
+def test_read_binary_rejected(ctx: ToolContext):
+    import asyncio
+
+    from claw.tools.base import call_tool
+
+    (ctx.settings.workspace / "blob.pdf").write_bytes(b"%PDF-1.4 \x00\x01")
+    res = asyncio.run(call_tool("read_file", {"path": "blob.pdf"}, ctx))
+    assert res.ok is False
+
+
+# ---------------------------------------------------------------- data tools
+def _sales_csv(tmp_path: Path) -> str:
+    p = tmp_path / "sales.csv"
+    p.write_text(
+        "region,units,price\nNorth,10,5.0\nSouth,4,2.5\nNorth,6,5.0\n",
+        encoding="utf-8",
+    )
+    return "sales.csv"
+
+
+def test_profile_csv_reports_shape(ctx: ToolContext, tmp_path: Path):
+    import asyncio
+
+    from claw.tools.base import call_tool
+
+    _sales_csv(tmp_path)
+    res = asyncio.run(call_tool("profile_csv", {"path": "sales.csv"}, ctx))
+    assert res.ok
+    assert "3 rows" in res.output and "region" in res.output
+
+
+def test_query_data_select_and_sql_guard(ctx: ToolContext, tmp_path: Path):
+    import asyncio
+
+    from claw.tools.base import call_tool
+
+    _sales_csv(tmp_path)
+    ok = asyncio.run(
+        call_tool("query_data", {"path": "sales.csv",
+                                 "sql": "SELECT region, sum(units*price) AS t FROM data GROUP BY region"},
+                  ctx)
+    )
+    assert ok.ok and "North" in ok.output
+    blocked = asyncio.run(
+        call_tool("query_data", {"path": "sales.csv", "sql": "DROP TABLE data"}, ctx)
+    )
+    assert blocked.ok is False
+
+
+def test_query_data_reports_sql_error(ctx: ToolContext, tmp_path: Path):
+    import asyncio
+
+    from claw.tools.base import call_tool
+
+    _sales_csv(tmp_path)
+    res = asyncio.run(call_tool("query_data", {"path": "sales.csv", "sql": "SELECT nope FROM data"}, ctx))
+    assert res.ok is False and "SQL error" in res.output
+
+
+def test_query_data_does_not_double_limit(ctx: ToolContext, tmp_path: Path):
+    import asyncio
+
+    from claw.tools.base import call_tool
+
+    _sales_csv(tmp_path)
+    res = asyncio.run(
+        call_tool("query_data", {"path": "sales.csv", "sql": "SELECT region FROM data LIMIT 2"}, ctx)
+    )
+    assert res.ok, res.output
+
+
+def test_query_data_injects_limit_when_missing(ctx: ToolContext, tmp_path: Path):
+    import asyncio
+
+    from claw.tools.base import call_tool
+
+    (tmp_path / "big.csv").write_text(
+        "v\n" + "\n".join(str(i) for i in range(500)), encoding="utf-8"
+    )
+    res = asyncio.run(call_tool("query_data", {"path": "big.csv", "sql": "SELECT v FROM data"}, ctx))
+    assert res.ok and "row(s) returned" in res.output
+    assert "200" in res.output.split("(")[-1] or res.data.get("rows", 0) <= 200
+
+
+# ---------------------------------------------------------------- pdf
+def test_read_pdf_requires_pdf_extension(ctx: ToolContext, tmp_path: Path):
+    import asyncio
+
+    from claw.tools.base import call_tool
+
+    (tmp_path / "doc.txt").write_text("x")
+    res = asyncio.run(call_tool("read_pdf", {"path": "doc.txt"}, ctx))
+    assert res.ok is False
+
+
+def test_read_pdf_missing_file(ctx: ToolContext):
+    import asyncio
+
+    from claw.tools.base import call_tool
+
+    res = asyncio.run(call_tool("read_pdf", {"path": "nope.pdf"}, ctx))
+    assert res.ok is False
+
+
+# ---------------------------------------------------------------- exec
+def test_run_python_captures_output_and_errors(ctx: ToolContext):
+    import asyncio
+
+    from claw.tools.base import call_tool
+
+    ok = asyncio.run(call_tool("run_python", {"code": "print(2*3)"}, ctx))
+    assert ok.ok and "6" in ok.output
+    bad = asyncio.run(call_tool("run_python", {"code": "1/0"}, ctx))
+    assert bad.ok is False
+
+
+def test_run_shell_destructive_blocked(ctx: ToolContext):
+    import asyncio
+
+    from claw.tools.base import call_tool
+
+    res = asyncio.run(call_tool("run_shell", {"command": "rm -rf /"}, ctx))
+    assert res.ok is False
+
+
+# ---------------------------------------------------------------- skills
+def test_skills_parse_and_always_present():
+    skills = load_skills()
+    names = {s.name for s in skills}
+    assert {"csv-analysis", "pdf-workflow", "rag-retrieval", "tool-discipline"} <= names
+    always = [s.name for s in skills if s.always]
+    assert "tool-discipline" in always
+
+
+def test_skill_selection_by_trigger():
+    hits = {s.name for s in select_skills("analyze this csv and aggregate revenue by region")}
+    assert "csv-analysis" in hits
+    always = {s.name for s in select_skills("totally unrelated question")}
+    assert "tool-discipline" in always
+    assert "csv-analysis" not in always
+
+
+def test_render_skills_contains_body():
+    skills = [s for s in load_skills() if s.name == "csv-analysis"]
+    rendered = render_skills(skills)
+    assert "profile_csv" in rendered
+
+
+# ---------------------------------------------------------------- tool-call fallback parsing
+def test_parse_fenced_json_tool_block():
+    text = 'Sure.\n```json\n{"name": "run_python", "arguments": {"code": "print(1)"}}\n```'
+    calls = _parse_tool_block(text)
+    assert len(calls) == 1
+    assert calls[0].name == "run_python"
+    assert calls[0].args == {"code": "print(1)"}
+    assert "```" not in strip_tool_blocks(text)
+
+
+def test_parse_nested_arguments_wrapper():
+    text = '```json\n{"name":"remember","arguments":{"arguments":{"content":"x"}}}\n```'
+    calls = _parse_tool_block(text)
+    assert calls[0].args == {"arguments": {"content": "x"}} or calls[0].args == {"content": "x"}
+
+
+def test_no_tool_block_returns_empty():
+    assert _parse_tool_block("just a normal answer, 2+2=4") == []
+
+
+# ---------------------------------------------------------------- message tool_calls decoding
+def test_decode_tool_calls_normalizes_shapes():
+    from claw.core.session import decode_tool_calls
+
+    calls = [{"id": "a", "type": "function", "function": {"name": "list_files", "arguments": "{}"}}]
+    assert decode_tool_calls(calls) == calls
+    assert decode_tool_calls(json.dumps(calls)) == calls
+    assert decode_tool_calls({"id": "a", "function": {"name": "x"}}) == [
+        {"id": "a", "function": {"name": "x"}}
+    ]
+    assert decode_tool_calls(None) is None
+    assert decode_tool_calls("") is None
+    assert decode_tool_calls("not json") is None
+
+
+def test_to_openai_reads_legacy_string_tool_calls():
+    from claw.core.session import _to_openai
+
+    row = {
+        "role": "assistant",
+        "content": "",
+        "tool_calls": json.dumps(
+            [{"id": "a", "function": {"name": "profile_csv", "arguments": "{}"}}]
+        ),
+        "tool_call_id": None,
+        "name": None,
+    }
+    msg = _to_openai(row)
+    assert msg["tool_calls"][0]["function"]["name"] == "profile_csv"
+
+
+# ---------------------------------------------------------------- tool error reporting
+def test_tool_failure_is_compact_with_hint(ctx: ToolContext):
+    import asyncio
+
+    from claw.tools.base import call_tool
+
+    result = asyncio.run(call_tool("list_files", {"path": "/"}, ctx))
+    assert result.ok is False
+    assert "path escapes workspace" in result.output
+    assert "Traceback" not in result.output
+    assert "hint:" in result.output
