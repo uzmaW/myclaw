@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Claw — local AI agent</title>
+<style>
+  :root{
+    --bg:#0b0e14; --panel:#11151f; --panel2:#161b27; --line:#232a3a;
+    --txt:#dfe6f3; --muted:#8a94a8; --accent:#4f8cff; --accent2:#22d3a6;
+    --warn:#f5a524; --danger:#f31260; --radius:12px;
+    --mono:"SFMono-Regular",ui-monospace,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{
+    background:radial-gradient(1200px 600px at 80% -10%,#16213a 0%,var(--bg) 55%);
+    color:var(--txt); font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;
+    display:flex; flex-direction:column;
+  }
+  header{
+    display:flex;align-items:center;gap:14px;padding:10px 16px;
+    background:rgba(17,21,31,.9);border-bottom:1px solid var(--line);backdrop-filter:blur(8px);
+  }
+  .logo{font-weight:800;letter-spacing:.14em;font-size:15px}
+  .logo span{color:var(--accent)}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto;align-items:center}
+  .chip{display:flex;align-items:center;gap:6px;background:var(--panel2);border:1px solid var(--line);
+        padding:3px 9px;border-radius:999px;font-size:11.5px;color:var(--muted)}
+  .dot{width:7px;height:7px;border-radius:50%;background:#555;display:inline-block}
+  .dot.on{background:var(--accent2);box-shadow:0 0 6px var(--accent2)}
+  .dot.off{background:var(--danger)}
+  .toggle{display:flex;align-items:center;gap:7px;cursor:pointer;user-select:none;font-size:11.5px;color:var(--muted)}
+  .switch{width:34px;height:18px;border-radius:999px;background:#2a3145;position:relative;transition:.15s}
+  .switch::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;
+                 background:#93a0b8;transition:.15s}
+  .switch.on{background:rgba(34,211,166,.35)}
+  .switch.on::after{left:18px;background:var(--accent2)}
+  .layout{flex:1;display:grid;grid-template-columns:280px 1fr 300px;min-height:0}
+  aside{background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;padding:14px}
+  aside.right{border-right:none;border-left:1px solid var(--line)}
+  .sec{margin-bottom:22px}
+  .sec h3{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);
+          margin:0 0 9px;display:flex;align-items:center;justify-content:space-between}
+  .btn{background:var(--panel2);border:1px solid var(--line);color:var(--txt);border-radius:8px;
+       padding:5px 9px;font-size:12px;cursor:pointer}
+  .btn:hover{border-color:var(--accent);color:#fff}
+  .btn.primary{background:linear-gradient(180deg,#3b7bff,#2f62e0);border-color:#2f62e0}
+  .btn.small{padding:3px 7px;font-size:11px}
+  .item{display:flex;gap:8px;align-items:flex-start;padding:7px 9px;border-radius:8px;cursor:pointer;
+        border:1px solid transparent;color:var(--muted);font-size:12.5px}
+  .item:hover{background:var(--panel2);color:var(--txt)}
+  .item.active{background:#182238;border-color:#27406e;color:#fff}
+  .item .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .item .meta{font-size:10.5px;color:#5f6b81}
+  .badge{font-size:10px;padding:1px 6px;border-radius:999px;background:#1c2436;color:var(--muted);
+         border:1px solid var(--line)}
+  .badge.ok{color:var(--accent2);border-color:rgba(34,211,166,.4)}
+  main{display:flex;flex-direction:column;min-width:0;background:transparent}
+  #feed{flex:1;overflow-y:auto;padding:22px 26px 8px;display:flex;flex-direction:column;gap:16px}
+  .msg{max-width:860px;display:flex;flex-direction:column;gap:6px}
+  .msg.user{align-self:flex-end;max-width:70%}
+  .msg.user .bubble{background:linear-gradient(180deg,#2a4fa8,#24408a);border-color:#33579f}
+  .bubble{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:11px 14px;
+          white-space:pre-wrap;word-wrap:break-word}
+  .msg.user .bubble{white-space:pre-wrap}
+  .who{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+  .bubble.md{white-space:normal}
+  .bubble.md p{margin:.35em 0}
+  .bubble.md h1,.bubble.md h2,.bubble.md h3{margin:.5em 0 .3em;color:#fff;font-size:1.05em}
+  .bubble.md code{background:#0c111b;border:1px solid var(--line);padding:1px 5px;border-radius:5px;
+                  font-family:var(--mono);font-size:12.5px;color:#9fd0ff}
+  .bubble.md pre{background:#0a0e16;border:1px solid var(--line);padding:10px;border-radius:9px;overflow-x:auto}
+  .bubble.md pre code{background:none;border:none;color:#cfe0ff;padding:0}
+  .bubble.md ul,.bubble.md ol{margin:.3em 0;padding-left:1.2em}
+  .bubble.md table{border-collapse:collapse;margin:.5em 0;font-size:13px}
+  .bubble.md td,.bubble.md th{border:1px solid var(--line);padding:4px 8px}
+  .bubble.md blockquote{border-left:3px solid var(--accent);margin:.4em 0;padding-left:10px;color:var(--muted)}
+  .tool{border:1px solid var(--line);background:#0e131d;border-radius:10px;overflow:hidden;max-width:860px}
+  .tool summary{cursor:pointer;padding:8px 12px;display:flex;gap:9px;align-items:center;font-size:12.5px;
+                list-style:none}
+  .tool summary::-webkit-details-marker{display:none}
+  .tool .name{font-family:var(--mono);color:#c792ff;font-weight:600}
+  .tool .args{color:var(--muted);font-family:var(--mono);font-size:11.5px;overflow:hidden;
+              text-overflow:ellipsis;white-space:nowrap;flex:1}
+  .tool .ok{color:var(--accent2)} .tool .bad{color:var(--danger)}
+  .tool .out{padding:0 12px 10px;font-family:var(--mono);font-size:11.5px;color:#a9b6cc;white-space:pre-wrap;
+             max-height:260px;overflow:auto;background:#0a0e16;border-top:1px solid var(--line);padding-top:8px}
+  .thinking{color:var(--muted);font-style:italic;font-size:13px}
+  .composer{padding:12px 26px 18px;display:flex;gap:10px;align-items:flex-end}
+  textarea{
+    flex:1;min-height:52px;max-height:200px;resize:vertical;background:var(--panel);color:var(--txt);
+    border:1px solid var(--line);border-radius:12px;padding:13px 14px;font:14px/1.5 inherit;outline:none}
+  textarea:focus{border-color:var(--accent)}
+  .send{height:52px;padding:0 20px;font-size:14px;border-radius:12px}
+  .send:disabled{opacity:.5;cursor:not-allowed}
+  .hint{font-size:11px;color:#5f6b81;padding:0 26px 6px}
+  .empty{margin:auto;text-align:center;color:var(--muted);max-width:520px;padding:40px 20px}
+  .empty h2{color:#fff;font-weight:600}
+  .modal{position:fixed;inset:0;background:rgba(4,6,12,.72);display:none;align-items:center;
+         justify-content:center;z-index:50}
+  .modal.show{display:flex}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;width:440px;
+        max-width:92vw}
+  .card h3{margin:0 0 8px}
+  .card pre{background:#0a0e16;border:1px solid var(--line);padding:10px;border-radius:8px;font-size:12px;
+            white-space:pre-wrap;max-height:200px;overflow:auto}
+  .row{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+  input[type=text]{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--txt);
+                   border-radius:8px;padding:7px 9px;font-size:12.5px;outline:none}
+  ::-webkit-scrollbar{width:9px;height:9px}
+  ::-webkit-scrollbar-thumb{background:#232b3d;border-radius:6px}
+  ::-webkit-scrollbar-track{background:transparent}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">CL<span>AW</span></div>
+  <div class="chip" id="chipModel">model: …</div>
+  <div class="chips">
+    <span class="chip"><i class="dot" id="dLlm"></i>llm</span>
+    <span class="chip"><i class="dot" id="dEmbed"></i>embed</span>
+    <span class="chip"><i class="dot" id="dDb"></i>postgres</span>
+    <span class="chip" id="chipStats">—</span>
+    <label class="toggle" id="autoToggle" title="auto-approve privileged tools">
+      <span class="switch" id="autoSwitch"></span> auto-approve
+    </label>
+  </div>
+</header>
+
+<div class="layout">
+  <aside>
+    <div class="sec">
+      <h3>Sessions <button class="btn small" id="newSession">+ new</button></h3>
+      <div id="sessions"></div>
+    </div>
+    <div class="sec">
+      <h3>Workspace</h3>
+      <div style="display:flex;gap:6px;margin-bottom:8px">
+        <label class="btn small" style="flex:1;text-align:center;cursor:pointer">
+          upload<input type="file" id="fileInput" multiple hidden
+                       accept=".csv,.tsv,.xlsx,.xls,.pdf,.md,.txt,.json,.parquet,.png,.jpg" />
+        </label>
+      </div>
+      <div id="files"></div>
+    </div>
+  </aside>
+
+  <main>
+    <div id="feed">
+      <div class="empty" id="empty">
+        <h2>Claw is running locally</h2>
+        <p>Every token is generated on this machine — no cloud APIs. Drop a CSV or PDF on the left,
+           then ask things like <em>“profile sales.csv and chart revenue by region”</em>.</p>
+      </div>
+    </div>
+    <div class="hint" id="hint">enter sends · shift+enter for a new line</div>
+    <div class="composer">
+      <textarea id="input" placeholder="Ask Claw about your files…" rows="2"></textarea>
+      <button class="btn primary send" id="send">Send</button>
+    </div>
+  </main>
+
+  <aside class="right">
+    <div class="sec">
+      <h3>Long-term memory <button class="btn small" id="addMemory">+ add</button></h3>
+      <div id="memories"></div>
+    </div>
+    <div class="sec">
+      <h3>Knowledge base</h3>
+      <div id="documents"></div>
+    </div>
+    <div class="sec">
+      <h3>Skills</h3>
+      <div id="skills"></div>
+    </div>
+    <div class="sec">
+      <h3>Tools</h3>
+      <div id="tools"></div>
+    </div>
+  </aside>
+</div>
+
+<div class="modal" id="modal">
+  <div class="card">
+    <h3>Approval required</h3>
+    <p style="color:var(--muted);margin:0 0 8px">Claw wants to run a privileged tool:</p>
+    <div><span class="badge" id="apTool">tool</span></div>
+    <pre id="apArgs" style="margin-top:10px"></pre>
+    <div class="row">
+      <button class="btn" id="apDeny">Deny</button>
+      <button class="btn primary" id="apAllow">Allow once</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const state = { sessionId: null, autoApprove: false, busy: false, approvals: {} };
+
+/* ---------- tiny markdown ---------- */
+function esc(s){return (s||"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));}
+function md(src){
+  const blocks=[]; let t=esc(src);
+  t=t.replace(/```(\w+)?\n([\s\S]*?)```/g,(m,l,c)=>{blocks.push(`<pre><code>${c}</code></pre>`);return `\u0000B${blocks.length-1}\u0000`;});
+  t=t.replace(/`([^`\n]+)`/g,(m,c)=>`<code>${c}</code>`);
+  t=t.replace(/^### (.*)$/gm,'<h3>$1</h3>').replace(/^## (.*)$/gm,'<h2>$1</h2>').replace(/^# (.*)$/gm,'<h1>$1</h1>');
+  t=t.replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>').replace(/(^|\W)\*([^*\n]+)\*/g,'$1<em>$2</em>');
+  t=t.replace(/^\s*[-*] (.*)$/gm,'<li>$1</li>').replace(/(<li>[\s\S]*?<\/li>)(?!\s*<li>)/g,'<ul>$1</ul>');
+  t=t.replace(/^\s*\d+\. (.*)$/gm,'<li>$1</li>');
+  t=t.replace(/&gt; (.*)$/gm,'<blockquote>$1</blockquote>');
+  t=t.replace(/\n{2,}/g,'</p><p>').replace(/\n/g,'<br>');
+  t=`<p>${t}</p>`;
+  t=t.replace(/<\/li>\s*<br>\s*(?=<li>)/g,'</li>').replace(/<br>\s*(?=<\/?(?:ul|ol|h\d|pre|blockquote|table)>)/g,'');
+  t=t.replace(/<p>\s*(<(?:h\d|ul|ol|pre|blockquote|table)>)/g,'$1').replace(/<\/(h\d|ul|ol|pre|blockquote|table)>\s*<\/p>/g,'</$1>');
+  t=t.replace(/\u0000B(\d+)\u0000/g,(m,i)=>blocks[+i]);
+  return t;
+}
+function fmtArgs(a){ return Object.entries(a||{}).map(([k,v])=>`${k}=${typeof v==="string"?v.slice(0,60):JSON.stringify(v)}`).join(" "); }
+
+/* ---------- API ---------- */
+async function api(path, opts){ const r = await fetch(path, opts); if(!r.ok) throw new Error(await r.text()); return r.json(); }
+
+/* ---------- status ---------- */
+async function loadStatus(){
+  try{
+    const s = await api("/api/status");
+    $("#dLlm").className = "dot " + (s.llm?"on":"off");
+    $("#dEmbed").className = "dot " + (s.embed?"on":"off");
+    $("#dDb").className = "dot " + (s.database?"on":"off");
+    $("#chipModel").textContent = "model: " + s.model;
+    $("#chipStats").textContent = `${s.documents} docs · ${s.chunks} chunks · ${s.memories} memories`;
+    state.autoApprove = !!s.auto_approve_default;
+    renderAuto();
+  }catch(e){ console.error(e); }
+}
+function renderAuto(){ $("#autoSwitch").classList.toggle("on", state.autoApprove); }
+
+/* ---------- sessions ---------- */
+async function loadSessions(){
+  const rows = await api("/api/sessions");
+  const box = $("#sessions"); box.innerHTML="";
+  if(!rows.length){ box.innerHTML = `<div class="item" style="cursor:default">no sessions yet</div>`; return; }
+  rows.forEach(r=>{
+    const el=document.createElement("div");
+    el.className="item"+(r.id===state.sessionId?" active":"");
+    el.innerHTML=`<div class="t">${esc(r.title)}</div><div class="meta">${r.messages}</div>`;
+    el.onclick=()=>openSession(r.id);
+    box.appendChild(el);
+  });
+}
+async function openSession(id){
+  state.sessionId=id; $("#empty")?.remove();
+  await loadSessions();
+  const feed=$("#feed"); feed.innerHTML="";
+  const msgs=await api(`/api/sessions/${id}/messages`);
+  const cards=new Map();
+  msgs.forEach(m=>{
+    if(m.role==="user") addBubble("user", m.content);
+    else if(m.role==="assistant"){
+      const calls=Array.isArray(m.tool_calls)?m.tool_calls:(typeof m.tool_calls==="string"?(()=>{try{return JSON.parse(m.tool_calls)}catch(e){return []}})():[]);
+      calls.forEach(tc=>{
+        if(!tc||!tc.function) return;
+        let args={}; try{args=JSON.parse(tc.function.arguments);}catch(e){}
+        cards.set(tc.id, addTool(tc.function.name,args,"",null));
+      });
+      if(m.content) addBubble("assistant", m.content);
+    } else if(m.role==="tool"){
+      const card=cards.get(m.tool_call_id);
+      const name=m.name||"tool";
+      const el=card||addTool(name,{},m.content||"",null);
+      const out=el.querySelector(".out"); if(out) out.textContent=m.content||"(no output)";
+      cards.set(m.tool_call_id, el);
+    }
+  });
+  scroll();
+}
+async function newSession(){
+  const r = await api("/api/sessions",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({title:"New session"})});
+  state.sessionId=r.id; await loadSessions(); $("#feed").innerHTML="";
+}
+
+/* ---------- messages ---------- */
+function addBubble(role, text){
+  $("#empty")?.remove();
+  const el=document.createElement("div"); el.className="msg "+role;
+  const who = role==="user"?"you":"claw";
+  el.innerHTML=`<div class="who">${who}</div><div class="bubble ${role==="assistant"?"md":""}"></div>`;
+  const b=el.querySelector(".bubble");
+  if(role==="assistant") b.innerHTML=md(text); else b.textContent=text;
+  $("#feed").appendChild(el); scroll();
+  return b;
+}
+function addTool(name,args,output,ok){
+  $("#empty")?.remove();
+  const el=document.createElement("details"); el.className="tool"; el.open=false;
+  const flag = ok===null?"":(ok?`<span class="ok">ok</span>`:`<span class="bad">failed</span>`);
+  el.innerHTML=`<summary><span class="name">◆ ${esc(name)}</span><span class="args">${esc(fmtArgs(args))}</span>${flag}</summary>
+                <div class="out">${esc(output||"(running…)")}</div>`;
+  $("#feed").appendChild(el); scroll();
+  return el;
+}
+function scroll(){ const f=$("#feed"); f.scrollTop=f.scrollHeight; }
+
+/* ---------- chat ---------- */
+async function send(){
+  const text=$("#input").value.trim();
+  if(!text||state.busy) return;
+  $("#input").value=""; state.busy=true; $("#send").disabled=true;
+  addBubble("user",text);
+  if(!state.sessionId){ const r=await api("/api/sessions",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({title:text.slice(0,80)})}); state.sessionId=r.id; loadSessions(); }
+
+  let bubble=null, toolBox=null; const pending=[];
+  try{
+    const resp=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({message:text,session_id:state.sessionId,auto_approve:state.autoApprove})});
+    const reader=resp.body.getReader(); const dec=new TextDecoder(); let buf="";
+    while(true){
+      const {value,done}=await reader.read(); if(done) break;
+      buf+=dec.decode(value,{stream:true});
+      let idx;
+      while((idx=buf.indexOf("\n"))>=0){
+        const line=buf.slice(0,idx).trim(); buf=buf.slice(idx+1);
+        if(!line) continue;
+        let ev; try{ ev=JSON.parse(line);}catch(e){ continue; }
+        handleEvent(ev, evText=>{});
+        if(ev.type==="token"){
+          if(!bubble){ bubble=addBubble("assistant",""); }
+          bubble.innerHTML=md(bubble.dataset.raw=(bubble.dataset.raw||"")+ev.text);
+          scroll();
+        }
+        if(ev.type==="assistant_partial"){
+          bubble=null;
+          (ev.tool_calls||[]).forEach(c=>pending.push(addTool(c.name,c.arguments,null,null)));
+        }
+        if(ev.type==="tool_start"){
+          bubble=null;
+          toolBox = pending.length ? pending.shift() : addTool(ev.tool,ev.arguments,null,null);
+        }
+        if(ev.type==="tool_result" && toolBox){
+          toolBox.querySelector(".out").textContent=ev.output||"";
+          toolBox.open=false;
+          const s=toolBox.querySelector("summary");
+          if(!s.querySelector(".ok")&&!s.querySelector(".bad")){
+            const sp=document.createElement("span"); sp.className=ev.ok?"ok":"bad";
+            sp.textContent=ev.ok?"ok":"failed"; s.appendChild(sp);
+          }
+          toolBox=null;
+        }
+        if(ev.type==="assistant"){
+          if(ev.text){
+            if(bubble){ bubble.dataset.raw=ev.text; bubble.innerHTML=md(ev.text); }
+            else addBubble("assistant", ev.text);
+            bubble=null;
+          }
+        }
+        if(ev.type==="approval_request"){ showApproval(ev); }
+        if(ev.type==="error"){ addBubble("assistant","⚠ "+ev.message); }
+        if(ev.type==="done"){
+          pending.forEach(el=>{
+            const out=el.querySelector(".out");
+            if(out && out.textContent==="(running…)") out.textContent="(no output)";
+          });
+          pending.length=0; toolBox=null;
+          loadSessions(); loadStatus();
+        }
+      }
+    }
+  }catch(e){
+    addBubble("assistant","⚠ "+e.message);
+  }finally{
+    state.busy=false; $("#send").disabled=false; $("#input").focus();
+  }
+}
+function handleEvent(){}
+
+function showApproval(ev){
+  state.approvals[ev.id]=ev;
+  $("#apTool").textContent=ev.tool;
+  $("#apArgs").textContent=JSON.stringify(ev.arguments,null,2);
+  $("#modal").classList.add("show");
+  $("#modal").dataset.id=ev.id;
+}
+async function resolveApproval(approve){
+  const id=$("#modal").dataset.id; $("#modal").classList.remove("show");
+  if(!id) return;
+  try{ await api(`/api/approvals/${id}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({approve})}); }catch(e){}
+}
+$("#apAllow").onclick=()=>resolveApproval(true);
+$("#apDeny").onclick=()=>resolveApproval(false);
+
+/* ---------- side panels ---------- */
+async function loadFiles(){
+  const rows=await api("/api/files"); const box=$("#files"); box.innerHTML="";
+  if(!rows.length){ box.innerHTML=`<div class="item" style="cursor:default">empty — upload a csv/pdf</div>`; return; }
+  rows.forEach(r=>{
+    const el=document.createElement("div"); el.className="item";
+    el.innerHTML=`<div class="t">${esc(r.path)}</div><span class="badge ${r.ingested?"ok":""}">${r.ingested?"rag":"file"}</span>`;
+    box.appendChild(el);
+  });
+}
+async function upload(files){
+  if(!files.length) return;
+  const fd=new FormData(); [...files].forEach(f=>fd.append("files",f));
+  fd.append("ingest","1");
+  const res=await api("/api/upload",{method:"POST",body:fd});
+  addBubble("assistant",`Uploaded ${res.saved.length} file(s)` + (res.ingested?`, ${res.ingested} ingested into the knowledge base.`:"."));
+  loadFiles(); loadDocuments(); loadStatus();
+}
+async function loadMemories(){
+  const rows=await api("/api/memories"); const box=$("#memories"); box.innerHTML="";
+  if(!rows.length){ box.innerHTML=`<div class="item" style="cursor:default">nothing remembered yet</div>`; return; }
+  rows.forEach(r=>{
+    const el=document.createElement("div"); el.className="item";
+    el.innerHTML=`<div class="t" title="${esc(r.content)}">${esc(r.content)}</div><span class="badge">${r.kind}</span>`;
+    el.oncontextmenu=(e)=>{e.preventDefault(); api(`/api/memories/${r.id}`,{method:"DELETE"}).then(loadMemories).then(loadStatus);};
+    el.title=(el.title||"")+" · right-click to delete";
+    box.appendChild(el);
+  });
+}
+async function loadDocuments(){
+  const rows=await api("/api/documents"); const box=$("#documents"); box.innerHTML="";
+  if(!rows.length){ box.innerHTML=`<div class="item" style="cursor:default">no documents ingested</div>`; return; }
+  rows.forEach(r=>{
+    const el=document.createElement("div"); el.className="item";
+    el.innerHTML=`<div class="t">${esc(r.filename)}</div><span class="badge ok">${r.chunks} chunks</span>`;
+    el.oncontextmenu=(e)=>{e.preventDefault(); api(`/api/documents/${r.id}`,{method:"DELETE"}).then(loadDocuments).then(loadStatus);};
+    el.title="right-click to remove from knowledge base";
+    box.appendChild(el);
+  });
+}
+async function loadSkills(){
+  const rows=await api("/api/skills"); const box=$("#skills"); box.innerHTML="";
+  rows.forEach(s=>{
+    const el=document.createElement("div"); el.className="item"; el.style.cursor="default";
+    el.innerHTML=`<div class="t" title="${esc(s.description)}">${esc(s.name)}</div>${s.always?'<span class="badge ok">always</span>':""}`;
+    box.appendChild(el);
+  });
+}
+async function loadTools(){
+  const rows=await api("/api/tools"); const box=$("#tools"); box.innerHTML="";
+  rows.forEach(t=>{
+    const el=document.createElement("div"); el.className="item"; el.style.cursor="default";
+    el.innerHTML=`<div class="t" title="${esc(t.description)}">${esc(t.name)}</div>${t.risk==="privileged"?'<span class="badge">priv</span>':""}`;
+    box.appendChild(el);
+  });
+}
+async function addMemory(){
+  const text=prompt("Fact to remember:"); if(!text) return;
+  await api("/api/memories",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({content:text})});
+  loadMemories(); loadStatus();
+}
+
+/* ---------- wiring ---------- */
+$("#send").onclick=send;
+$("#newSession").onclick=newSession;
+$("#addMemory").onclick=addMemory;
+$("#autoToggle").onclick=()=>{ state.autoApprove=!state.autoApprove; renderAuto(); };
+$("#fileInput").onchange=(e)=>{ upload(e.target.files); e.target.value=""; };
+$("#input").addEventListener("keydown",(e)=>{
+  if(e.key==="Enter"&&!e.shiftKey){ e.preventDefault(); send(); }
+});
+loadStatus(); loadSessions(); loadFiles(); loadMemories(); loadDocuments(); loadSkills(); loadTools();
+setInterval(loadStatus, 20000);
+</script>
+</body>
+</html>
