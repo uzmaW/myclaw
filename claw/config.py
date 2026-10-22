@@ -1,0 +1,69 @@
+"""Claw configuration. Every value can be overridden with a CLAW_* environment variable."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="CLAW_", env_file=".env", extra="ignore")
+
+    # inference
+    llm_base_url: str = "http://localhost:8085/v1"
+    embed_base_url: str = "http://localhost:8086/v1"
+    model: str = "qwen2_5-coder-7b-instruct-q4_k_m"
+    temperature: float = 0.3
+    max_tokens: int = 2048
+    llm_timeout: float = 300.0
+    embed_timeout: float = 60.0
+
+    # database
+    db_url: str = "postgresql://claw:claw@localhost:5436/claw"
+    embed_dim: int = 384
+
+    # agent
+    max_steps: int = 8
+    history_messages: int = 14
+    auto_approve: bool = False
+    approval_timeout: float = 90.0
+    tool_output_limit: int = 6000
+    python_timeout: float = 30.0
+    shell_timeout: float = 60.0
+
+    # rag — sentence-transformer-mini tops out at 512 tokens (n_ctx_train), and dense
+    # CSV text tokenises at ~0.5 tokens/char, so chunks stay well under that.
+    chunk_size: int = 800
+    chunk_overlap: int = 120
+    embed_batch: int = 8
+    embed_max_chars: int = 1000
+    rag_top_k: int = 6
+
+    # runtime
+    workspace: Path = Path("/workspace/data")
+    host: str = "0.0.0.0"
+    port: int = 8787
+    # when true, tool failures include the Python traceback for the model/logs
+    debug: bool = False
+
+    @property
+    def uploads_dir(self) -> Path:
+        return self.workspace / "uploads"
+
+    @property
+    def outputs_dir(self) -> Path:
+        return self.workspace / "outputs"
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()
+
+
+def ensure_dirs(settings: Settings | None = None) -> Settings:
+    s = settings or get_settings()
+    for p in (s.workspace, s.uploads_dir, s.outputs_dir):
+        p.mkdir(parents=True, exist_ok=True)
+    return s
