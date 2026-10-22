@@ -20,6 +20,15 @@ class Settings(BaseSettings):
     llm_timeout: float = 300.0
     embed_timeout: float = 60.0
 
+    # mail — the local Go sender (`emailer/`) speaks SMTP; the tool shells out to it
+    smtp_host: str = "localhost"
+    smtp_port: int = 25
+    smtp_user: str = ""
+    smtp_pass: str = ""
+    smtp_from: str = ""
+    smtp_sender_bin: str = "claw-email-sender"
+    smtp_timeout: float = 30.0
+
     # database
     db_url: str = "postgresql://claw:claw@localhost:5436/claw"
     embed_dim: int = 384

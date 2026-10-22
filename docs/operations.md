@@ -19,6 +19,15 @@ Every setting is an environment variable with the `CLAW_` prefix; put overrides 
 | `CLAW_MAX_TOKENS` | `2048` | per completion |
 | `CLAW_LLM_TIMEOUT` / `CLAW_EMBED_TIMEOUT` | `900` / `60` | seconds; CPU prompt prefill can need 5 min for a long turn |
 
+### Mail
+
+| Variable | Default | Notes |
+|---|---|---|
+| `CLAW_SMTP_HOST` / `CLAW_SMTP_PORT` | `host.docker.internal` / `25` | SMTP server the Go sender talks to |
+| `CLAW_SMTP_USER` / `CLAW_SMTP_PASS` | — | leave empty for an open relay (local testing) |
+| `CLAW_SMTP_FROM` | — | envelope + `From:` sender; falls back to the SMTP user |
+| `CLAW_SMTP_SENDER_BIN` | `/app/bin/claw-email-sender` | Go binary built from `emailer/` and mounted at `./bin` |
+
 ### Agent
 
 | Variable | Default | Notes |

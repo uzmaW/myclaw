@@ -2,7 +2,7 @@
 
 ## Tools
 
-20 tools are registered (`GET /api/tools`, or `/tools` in the CLI). Risk levels:
+21 tools are registered (`GET /api/tools`, or `/tools` in the CLI). Risk levels:
 
 * **safe** — runs without asking (still sandboxed to `data/`).
 * **privileged** — always needs approval: `run_shell`, `delete_file`, `rag_forget`.
@@ -56,6 +56,24 @@
 | Tool | Risk | What it does |
 |---|---|---|
 | `run_shell` | **privileged** | shell command in the workspace: destructive-command denylist, scrubbed env, timeout, approval required |
+
+### Mail (Go sender)
+
+| Tool | Risk | What it does |
+|---|---|---|
+| `send_email` | safe | send a plain-text email via SMTP — the message is handed to the Go sender in `emailer/` (stdlib `net/smtp`, reads JSON on stdin), which is mounted at `/app/bin/claw-email-sender` |
+
+Build the sender once (Go ≥ 1.21, or use the container image):
+
+```bash
+docker run --rm -v "$PWD:/src" -w /src/emailer golang:1.23-alpine \
+  sh -c "gofmt -l -w . && CGO_ENABLED=0 go build -o /src/bin/claw-email-sender ."
+```
+
+Point the stack at your SMTP server with `CLAW_SMTP_HOST` / `CLAW_SMTP_PORT` /
+`CLAW_SMTP_USER` / `CLAW_SMTP_PASS` / `CLAW_SMTP_FROM` (see
+[operations.md](operations.md)). Inside compose `host.docker.internal` reaches a
+mail server on the host.
 
 ## Skills
 

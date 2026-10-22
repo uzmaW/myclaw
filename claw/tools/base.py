@@ -235,7 +235,7 @@ def load_all_tools() -> None:
     global _LOADED
     if _LOADED:
         return
-    from . import data, exec as exec_tools, files, memory_tools, pdf, rag  # noqa: F401
+    from . import data, exec as exec_tools, files, mailer, memory_tools, pdf, rag  # noqa: F401
 
     _LOADED = True
 

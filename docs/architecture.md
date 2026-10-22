@@ -92,7 +92,7 @@ cache prefix and forces a full reprocess.
 
 | Tier | Here |
 |---|---|
-| **Tools** | 20 tools under `claw/tools/` — files, data (pandas/DuckDB/matplotlib), PDF, exec, RAG, memory. Each is a decorated function with a JSON schema; `tools/base.tool_schemas()` feeds the model. |
+| **Tools** | 21 tools under `claw/tools/` — files, data (pandas/DuckDB/matplotlib), PDF, exec, RAG, memory, mail. Each is a decorated function with a JSON schema; `tools/base.tool_schemas()` feeds the model. |
 | **Skills** | `claw/skills/*.md` — front-matter (`name`, `description`, `triggers`, `always`) + a markdown workflow. Selected per message and injected into the prompt. |
 | **Claw** | the agent loop in `core/agent.py` + persistence in `core/session.py` + the HTTP/CLI shells. |
 

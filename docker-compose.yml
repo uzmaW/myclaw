@@ -95,14 +95,24 @@ services:
       CLAW_LLM_TIMEOUT: ${CLAW_LLM_TIMEOUT:-900}
       CLAW_CHUNK_SIZE: ${CLAW_CHUNK_SIZE:-800}
       CLAW_DEBUG: ${CLAW_DEBUG:-0}
+      # mail — the local Go sender (emailer/) talks SMTP to this host:port
+      CLAW_SMTP_HOST: ${CLAW_SMTP_HOST:-host.docker.internal}
+      CLAW_SMTP_PORT: ${CLAW_SMTP_PORT:-25}
+      CLAW_SMTP_USER: ${CLAW_SMTP_USER:-}
+      CLAW_SMTP_PASS: ${CLAW_SMTP_PASS:-}
+      CLAW_SMTP_FROM: ${CLAW_SMTP_FROM:-}
+      CLAW_SMTP_SENDER_BIN: ${CLAW_SMTP_SENDER_BIN:-/app/bin/claw-email-sender}
       CLAW_HOST: 0.0.0.0
       CLAW_PORT: ${CLAW_PORT:-8787}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "${CLAW_PORT:-8787}:8787"
     volumes:
       - ./data:/workspace/data
       - ./claw:/app/claw
       - ./tests:/app/tests
+      - ./bin:/app/bin:ro
     command: ["python", "-m", "claw.web"]
 
 volumes:

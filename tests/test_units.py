@@ -306,3 +306,34 @@ def test_tool_failure_is_compact_with_hint(ctx: ToolContext):
     assert "path escapes workspace" in result.output
     assert "Traceback" not in result.output
     assert "hint:" in result.output
+
+
+# ---------------------------------------------------------------- mailer
+def test_send_email_is_registered():
+    load_all_tools()
+    assert "send_email" in REGISTRY
+    names = {s["function"]["name"] for s in tool_schemas()}
+    assert "send_email" in names
+
+
+def test_send_email_rejects_missing_recipients(ctx: ToolContext):
+    import asyncio
+
+    from claw.tools.base import call_tool
+
+    result = asyncio.run(call_tool("send_email", {"subject": "hi", "body": "there"}, ctx))
+    assert result.ok is False
+    assert "recipient" in result.output
+
+
+def test_send_email_reports_missing_binary(ctx: ToolContext):
+    import asyncio
+
+    from claw.tools.base import call_tool
+
+    ctx.settings.smtp_sender_bin = "definitely-not-a-real-mailer-binary"
+    result = asyncio.run(
+        call_tool("send_email", {"to": "a@example.com", "subject": "hi", "body": "x"}, ctx)
+    )
+    assert result.ok is False
+    assert "not found" in result.output

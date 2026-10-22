@@ -9,7 +9,7 @@ Built on the three-tier stack:
 
 | Tier | What it is here |
 |------|-----------------|
-| **Tools** | 20 registered tools — file I/O, `profile_csv` / `query_data` (DuckDB) / `make_chart`, `read_pdf` / `pdf_tables`, `run_python`, gated `run_shell`, `rag_ingest` / `rag_search`, `remember` / `recall_memory` |
+| **Tools** | 21 registered tools — file I/O, `profile_csv` / `query_data` (DuckDB) / `make_chart`, `read_pdf` / `pdf_tables`, `run_python`, gated `run_shell`, `rag_ingest` / `rag_search`, `remember` / `recall_memory`, `send_email` (Go SMTP sender) |
 | **Skills** | `claw/skills/*.md` — self-contained workflows injected into the system prompt (`csv-analysis`, `pdf-workflow`, `rag-retrieval`, `report-writer`, always-on `tool-discipline`) |
 | **Claw** | the agent loop: streams a completion, dispatches tool calls, enforces approval gates, recalls memory, persists every session |
 

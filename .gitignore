@@ -7,6 +7,9 @@ tmp/
 # workspace: generated artifacts are per-machine; only the demo inputs ship
 data/outputs/
 
+# build output of the Go mail sender
+bin/
+
 # python
 __pycache__/
 *.py[cod]
