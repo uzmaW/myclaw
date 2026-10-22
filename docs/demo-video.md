@@ -1,13 +1,14 @@
 # Recording the demo video
 
 The customer-facing demo is recorded from the **real** running stack — no mock-ups, no scripted
-clicks faked in an editor. Three scripts in `tmp/` (kept out of the shipped package):
+clicks faked in an editor. The tooling lives in `tools/demo/`; its outputs (raw WebM, extracted
+frames, logs) land in `tmp/`, which is git-ignored:
 
 | Script | Purpose | Output |
 |---|---|---|
-| `tmp/warmup.py` | run each demo prompt once beforehand (auto-approving) so the recording hits the llama.cpp prefix cache; also logs which tools each prompt actually fires | `tmp/warmup.log` |
-| `tmp/record_demo.py` | Playwright + system Chrome, 1440×900, scene-by-scene recording with animated captions | `tmp/video_raw/*.webm` |
-| `tmp/polish_video.py` | drop dead air (frames where nothing changes), re-encode | `tmp/claw_demo.mp4` |
+| `tools/demo/warmup.py` | run each demo prompt once beforehand (auto-approving) so the recording hits the llama.cpp prefix cache; also logs which tools each prompt actually fires | `tmp/warmup.log` |
+| `tools/demo/record_demo.py` | Playwright + system Chrome, 1440×900, scene-by-scene recording with animated captions | `tmp/video_raw/*.webm` |
+| `tools/demo/polish_video.py` | drop dead air (frames where nothing changes), re-encode | `tmp/claw_demo.mp4` |
 
 ## Prerequisites
 
@@ -42,14 +43,14 @@ the captions.
 
 ```bash
 # 1. warm the prompt cache and confirm the tools each prompt fires
-python3 tmp/warmup.py            # → tmp/warmup.log  (expect tools=[…], err=None)
+python3 tools/demo/warmup.py     # → tmp/warmup.log  (expect tools=[…], err=None)
 
 # 2. record (a Chrome window opens on DISPLAY=:0; 20–40 min wall clock)
-python3 tmp/record_demo.py       # → tmp/video_raw/*.webm
+python3 tools/demo/record_demo.py   # → tmp/video_raw/*.webm
                                  # exits 2 if the take has grey bands (window resized)
 
 # 3. compress dead air and encode
-python3 tmp/polish_video.py      # → tmp/claw_demo.mp4
+python3 tools/demo/polish_video.py  # → tmp/claw_demo.mp4
 
 # 4. verify
 ffprobe -v error -show_entries format=duration -of csv=p=0 tmp/claw_demo.mp4
@@ -67,7 +68,7 @@ done
 
 ## How polishing works
 
-`polish_video.py` extracts frames at 5 fps, downscales to 360×225 and calls a frame "changed"
+`tools/demo/polish_video.py` extracts frames at 5 fps, downscales to 360×225 and calls a frame "changed"
 when ≥40 pixels differ by ≥24 grey levels. Runs of unchanged frames longer than `CAP = 4.0 s`
 are model-thinking time; each such run collapses to a single held frame whose display time is
 capped at `CAP`, so every wait becomes a 4-second beat instead of a 3-minute gap. The result is
@@ -105,12 +106,12 @@ tool guidance in `claw/skills/csv-analysis.md` and re-run the warmup **before** 
 * **Playwright can't find ffmpeg** — symlink the cached binary (see Prerequisites); it is needed
   to write the WebM.
 * **A scene times out** — the model is cold (cache invalidated by a memory/file/skill change).
-  Re-run `tmp/warmup.py` and record again.
+  Re-run `tools/demo/warmup.py` and record again.
 * **`model error: request (N tokens) exceeds the available context size` in the feed** — the turn
   is bigger than `CLAW_LLM_CTX` (20 tool schemas + a 14-message history land near 6.3k). Set
-  `CLAW_LLM_CTX=12288` in `.env`, `docker compose up -d llm`, re-run `tmp/warmup.py`, and
+  `CLAW_LLM_CTX=12288` in `.env`, `docker compose up -d llm`, re-run `tools/demo/warmup.py`, and
   re-record: that take has no answer after the failing tool card and cannot be salvaged.
 * **Approval dialog didn't show** — the *auto-approve* header toggle was left on; reload the page
   and check it is off.
-* **Output is still 20 minutes long** — `polish_video.py` reuses frames already in
+* **Output is still 20 minutes long** — `tools/demo/polish_video.py` reuses frames already in
   `tmp/video_frames/`; delete that folder so it re-extracts from the new take.

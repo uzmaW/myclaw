@@ -140,8 +140,8 @@ claw/
 emailer/               Go SMTP sender for the send_email tool (stdlib only)
 scripts/init-db.sql    pgvector schema
 tests/                 unit tests + e2e client
-tmp/                   dev helpers (not shipped): `live_chat.py` drives the web UI in headless
-                       Chrome and writes screenshots to this folder
+tools/demo/            demo tooling: warmup, Playwright recorder, MP4 polisher
+tmp/                   scratch for the demo run (raw WebM, frames, logs) — git-ignored
 data/                  workspace: uploads/, outputs/
 ```
 
