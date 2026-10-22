@@ -17,7 +17,9 @@ triggers: [forecast, predict, projection, project, trend, next month, next quart
    - `column` also accepts a derived metric: `units * unit_price * (1 - discount_pct/100)`.
    - `date_column` labels the forecast steps; the tool also saves a history+forecast PNG.
 3. Read the result honestly.
-   - Always state the method and its backtest error next to the numbers.
+   - Always state the method and its backtest error next to the numbers, and copy the method
+     names and their MAE/MAPE **exactly** as the tool printed them — do not pair a method with
+     another method's error.
    - A wide MAPE means the series is too noisy to trust — say so instead of presenting a line.
    - A projection is not a fact; it is the model's output with an error attached.
 4. For a question that needs several rounds of data work (profile → aggregate → forecast →
