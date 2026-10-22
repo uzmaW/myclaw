@@ -1,0 +1,142 @@
+# Operations: configuration, performance, tests
+
+## Configuration
+
+Every setting is an environment variable with the `CLAW_` prefix; put overrides in `.env`
+(read by pydantic-settings) or in `docker-compose.yml`.
+
+### Inference
+
+| Variable | Default | Notes |
+|---|---|---|
+| `CLAW_MODEL_DIR` | — | host folder with GGUF models, mounted read-only |
+| `CLAW_MODEL` | `Jan-v3.5-4B-Q4_K_XL` | chat model sub-folder (3.0 GB, tool calls via `--jinja`) |
+| `CLAW_EMBED_MODEL` | `sentence-transformer-mini` | 384-dim embeddings |
+| `CLAW_LLM_CTX` | `12288` | llama.cpp context; ≥ 4 000 for prompt + 20 tool schemas, and enough for a full 14-message turn (~6.3k) once tool results pile up |
+| `CLAW_LLM_THREADS` | `6` | measured best on i7-10510U (6 > 4 > 8) |
+| `CLAW_LLM_EXTRA_ARGS` | `--jinja --no-webui` | `--jinja` = native OpenAI-style `tool_calls` |
+| `CLAW_TEMPERATURE` | `0.3` | |
+| `CLAW_MAX_TOKENS` | `2048` | per completion |
+| `CLAW_LLM_TIMEOUT` / `CLAW_EMBED_TIMEOUT` | `900` / `60` | seconds; CPU prompt prefill can need 5 min for a long turn |
+
+### Agent
+
+| Variable | Default | Notes |
+|---|---|---|
+| `CLAW_MAX_STEPS` | `8` | tool rounds per user turn; after it, a summarising call answers |
+| `CLAW_HISTORY_MESSAGES` | `14` | recent messages replayed to the model |
+| `CLAW_AUTO_APPROVE` | `0` | `1` skips privileged-tool prompts (sandbox only) |
+| `CLAW_APPROVAL_TIMEOUT` | `90` | seconds before an unanswered dialog counts as *deny* |
+| `CLAW_TOOL_OUTPUT_LIMIT` | `6000` | chars of tool output handed back to the model |
+| `CLAW_PYTHON_TIMEOUT` / `CLAW_SHELL_TIMEOUT` | `30` / `60` | seconds |
+| `CLAW_DEBUG` | `0` | `1` puts the Python traceback into tool failures (dev only) |
+
+### RAG & storage
+
+| Variable | Default | Notes |
+|---|---|---|
+| `CLAW_CHUNK_SIZE` / `CLAW_CHUNK_OVERLAP` | `800` / `120` | capped by the embedding model's 512-token window |
+| `CLAW_EMBED_MAX_CHARS` | `1000` | hard cap per embedded chunk |
+| `CLAW_RAG_TOP_K` | `6` | passages returned by `rag_search` |
+| `CLAW_EMBED_DIM` | `384` | must match the embedding model |
+| `CLAW_DB_URL` | `postgresql://claw:claw@localhost:5436/claw` | |
+| `CLAW_WORKSPACE` | `/workspace/data` | in-container path of `./data` |
+
+### Ports
+
+| Variable | Default | |
+|---|---|---|
+| `CLAW_PORT` | `8787` | web UI + API |
+| `CLAW_LLM_PORT` | `8085` | llama.cpp chat |
+| `CLAW_EMBED_PORT` | `8086` | llama.cpp embeddings |
+| `CLAW_DB_PORT` | `5436` | Postgres |
+
+Change a port → `docker compose up -d` again (compose rewrites the port mapping).
+
+## Performance (this machine)
+
+Intel **i7-10510U (4C/8T), 15 GB RAM, no GPU**, `Jan-v3.5-4B-Q4_K_XL`:
+
+| Model | prompt eval | generation |
+|---|---|---|
+| `Jan-v3.5-4B-Q4_K_XL` (default) | ~18–22 tok/s | ~6.5–7.1 tok/s |
+| `qwen2_5-coder-7b-instruct-q4_k_m` | ~12 tok/s | ~3.4 tok/s |
+
+Why the first turn feels slow:
+
+1. System prompt ≈ 970 tokens + 20 tool schemas ≈ 2 400 tokens ⇒ **~3 300 tokens on step 1**
+   → 2–4 min cold on this CPU, longer when the host is busy.
+2. llama.cpp's **prefix cache** then serves every later step with a ~50-token delta, so
+   follow-up steps run in seconds.
+3. Anything that rewrites the start of the prompt — new files, new memories, new skills, the
+   date rolling over — invalidates the cache and costs a full reprocess again.
+
+Levers, in order of effect:
+
+* `CLAW_LLM_THREADS=<physical cores>` and re-measure (hyperthreading hurt here: 6 → 7.1 tok/s,
+  8 → 4.2).
+* Smaller/faster model (`CLAW_MODEL`) if tool-call quality allows.
+* Fewer tools or shorter schemas → fewer prompt tokens (schemas dominate).
+* Fewer active skills (skills are injected every step of a turn).
+* Keep `CLAW_HISTORY_MESSAGES` low.
+* Nothing else should share the CPU: a second chat model or a heavy browser drops generation to
+  ~2 tok/s.
+
+## Tests & lint
+
+```bash
+docker compose exec claw python -m pytest -q                     # unit tests, no model needed
+docker compose exec claw ruff check claw tests --select F,E9
+docker compose exec claw python -m compileall -q claw
+python3 tests/e2e_chat.py "grand total revenue by region"        # real model + DB round trip
+python3 tests/e2e_chat.py "run ls -la" --answer-requests allow   # approval path
+```
+
+## Routine operations
+
+```bash
+docker compose ps                      # health of all four services
+docker compose logs -f claw            # agent/API logs
+docker compose logs -f claw-llm        # llama.cpp timings (print_timing lines)
+docker compose restart claw            # code is bind-mounted; restart to pick up changes
+docker compose down                    # stop (data persists in volumes ./data + claw_pgdata)
+docker compose down -v                 # stop AND wipe the database
+```
+
+Backup:
+
+```bash
+docker compose exec db pg_dump -U claw claw > claw_backup.sql
+tar czf data.tgz data/                  # workspace (uploads/outputs)
+```
+
+## Troubleshooting
+
+* **`input (N tokens) is larger than … (512 tokens)` from `llm-embed`** — the embedding model's
+  `n_ctx_train` is 512; `--ctx-size` cannot raise it. Chunks are capped at 800 chars
+  (`CLAW_CHUNK_SIZE`) for exactly this reason.
+* **`LLM HTTP 400 … request (N tokens) exceeds the available context size`** — the turn is
+  bigger than `CLAW_LLM_CTX` (tool schemas + a full 14-message history land near 6.3k). Raise
+  it in `.env` (e.g. `CLAW_LLM_CTX=12288`) and `docker compose up -d llm`.
+* **Answers ~2–3 tok/s** — check `docker compose ps`: two chat models or a busy host fight for
+  the same cores. Only one `llm` service should run.
+* **`exec llama-server: not found` (exit 127)** — the binary lives at `/app/llama-server` and is
+  not on `PATH`; the compose command must use the absolute path.
+* **Port already bound** — 5433–5435 and 11434 are often taken; this stack uses 5436/8085/8086/8787.
+* **Web UI shows empty service dots** — `curl -s http://localhost:8787/api/status`; if `llm:false`
+  check `docker compose logs claw-llm`.
+* **Approval dialog never resolves** — 90 s timeout turns it into a denial; re-send the message.
+* **Host shell hangs on an external model volume** — remove that path from `PATH` (FUSE stalls)
+  before running commands.
+* **Embedding/chunk mismatches after changing models** — recreate the vector store:
+  `docker compose down -v && docker compose up -d --build` (or delete documents via the UI).
+
+## Security notes
+
+* Tool paths are resolved inside `data/`; escapes (`..`, absolute paths, symlink hops) are rejected.
+* `run_shell`: destructive-command denylist, scrubbed environment, timeout, approval required.
+* Memory is written **only** by the `remember` tool; the system prompt forbids storing secrets;
+  every entry is deletable from the UI or `/memory`.
+* No authentication on the API — it binds `0.0.0.0`, so set `CLAW_HOST=127.0.0.1` (or firewall
+  8787) before exposing it beyond localhost.
+* No outbound network calls: model, embeddings, database and storage are all local.
