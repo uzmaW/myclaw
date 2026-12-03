@@ -1,0 +1,142 @@
+"""MCP surface tests — no model, no database."""
+
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+
+from fastmcp import Client
+
+from claw.config import Settings
+from claw.mcp_server import create_mcp
+from claw.tools.base import get_tools
+
+
+def _server(tmp_path: Path):
+    return create_mcp(Settings(workspace=tmp_path))
+
+
+def test_mcp_exposes_registry_tools_and_agent(tmp_path: Path):
+    server = _server(tmp_path)
+
+    async def main():
+        async with Client(server) as client:
+            tools = await client.list_tools()
+            names = {tool.name for tool in tools}
+            assert names == {entry.name for entry in get_tools()} | {"ask_claw"}
+
+            by_name = {tool.name: tool for tool in tools}
+            for entry in get_tools():
+                assert by_name[entry.name].inputSchema == entry.parameters
+
+            agent = by_name["ask_claw"]
+            assert agent.inputSchema["required"] == ["message"]
+            assert agent.inputSchema["properties"]["auto_approve"]["default"] is False
+
+    asyncio.run(main())
+
+
+def test_mcp_can_call_safe_tools(tmp_path: Path):
+    server = _server(tmp_path)
+
+    async def main():
+        async with Client(server) as client:
+            wrote = await client.call_tool(
+                "write_file", {"path": "outputs/hi.md", "content": "# hi"}
+            )
+            assert wrote.is_error is False
+            assert wrote.structured_content["ok"] is True
+
+            read = await client.call_tool("read_file", {"path": "outputs/hi.md"})
+            assert read.is_error is False
+            assert "# hi" in read.content[0].text
+
+            listed = await client.call_tool("list_files", {})
+            assert listed.is_error is False
+            assert "outputs/" in listed.content[0].text
+            assert listed.structured_content["data"]["count"] >= 1
+
+    asyncio.run(main())
+
+
+def test_mcp_privileged_tool_denied_without_approval(tmp_path: Path):
+    server = _server(tmp_path)
+    (tmp_path / "outputs").mkdir()
+    (tmp_path / "outputs" / "gone.txt").write_text("x", encoding="utf-8")
+
+    async def main():
+        async with Client(server) as client:
+            result = await client.call_tool(
+                "delete_file", {"path": "outputs/gone.txt"}, raise_on_error=False
+            )
+            assert result.is_error is True
+            assert "denied" in result.content[0].text.lower()
+            assert (tmp_path / "outputs" / "gone.txt").exists()
+
+    asyncio.run(main())
+
+
+def test_mcp_registry_risk_is_reflected_in_annotations(tmp_path: Path):
+    server = _server(tmp_path)
+
+    async def main():
+        async with Client(server) as client:
+            tools = {tool.name: tool for tool in await client.list_tools()}
+            assert tools["list_files"].annotations.readOnlyHint is True
+            assert tools["read_file"].annotations.readOnlyHint is True
+            assert tools["write_file"].annotations.destructiveHint is True
+            assert tools["run_shell"].annotations.destructiveHint is True
+            assert tools["send_email"].annotations.openWorldHint is True
+            assert tools["ask_claw"].annotations.destructiveHint is True
+
+    asyncio.run(main())
+
+
+def test_mcp_privileged_tool_can_be_approved(tmp_path: Path):
+    server = _server(tmp_path)
+    (tmp_path / "outputs").mkdir()
+    (tmp_path / "outputs" / "gone.txt").write_text("x", encoding="utf-8")
+
+    async def approve(message, response_type, params, context):
+        return True
+
+    async def main():
+        async with Client(server, elicitation_handler=approve) as client:
+            result = await client.call_tool(
+                "delete_file", {"path": "outputs/gone.txt"}, raise_on_error=False
+            )
+            assert result.is_error is False
+            assert "Deleted" in result.content[0].text
+            assert not (tmp_path / "outputs" / "gone.txt").exists()
+
+    asyncio.run(main())
+
+
+def test_ask_claw_returns_agent_answer(tmp_path: Path, monkeypatch):
+    class FakeAgent:
+        def __init__(self, ctx=None, auto_approve=False):
+            self.ctx = ctx
+
+        async def run(self, message, session_id=None):
+            self.ctx.session_id = session_id or 7
+            yield {
+                "type": "done",
+                "session_id": self.ctx.session_id,
+                "text": f"echo: {message}",
+                "steps": 1,
+            }
+
+    from claw import mcp_server
+
+    monkeypatch.setattr(mcp_server, "Agent", FakeAgent)
+    server = _server(tmp_path)
+
+    async def main():
+        async with Client(server) as client:
+            result = await client.call_tool("ask_claw", {"message": "hello"})
+            assert result.is_error is False
+            assert result.content[0].text == "echo: hello"
+            assert result.structured_content["ok"] is True
+            assert result.structured_content["session_id"] == 7
+
+    asyncio.run(main())

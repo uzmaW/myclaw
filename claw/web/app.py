@@ -18,11 +18,12 @@ from ..core import session as sessions
 from ..core.agent import Agent
 from ..db import execute, fetchval, query, query_one
 from ..llm import LLMClient
+from ..mcp_server import mcp_app
 from ..tools.base import ToolContext, get_tools, load_all_tools
 from ..tools.rag import rag_ingest, supported_suffixes
 
 settings = ensure_dirs()
-app = FastAPI(title="Claw", version="0.1.0")
+app = FastAPI(title="Claw", version="0.1.0", lifespan=mcp_app.lifespan)
 load_all_tools()
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -292,6 +293,7 @@ async def api_tools() -> list[dict[str, Any]]:
 
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+app.mount("/mcp", mcp_app)
 
 
 def main() -> None:

@@ -25,6 +25,14 @@ streams **NDJSON**.
 | `DELETE` | `/api/memories/{id}` | forget one |
 | `GET` | `/api/skills` | name, description, triggers, always-on flag |
 | `GET` | `/api/tools` | name, risk (`safe` / `privileged`), description |
+| `POST` | `/mcp` | Streamable HTTP MCP endpoint: every tool plus `ask_claw` |
+
+## MCP server
+
+`/mcp` is a Streamable HTTP MCP endpoint. It exposes every registered tool with the
+same names and schemas as `/api/tools`, plus `ask_claw`, which runs the full agent loop.
+Privileged tools request approval through MCP elicitation; clients that cannot elicit
+can use `ask_claw` with `auto_approve` when the user has authorised it.
 
 ## `POST /api/chat`
 
