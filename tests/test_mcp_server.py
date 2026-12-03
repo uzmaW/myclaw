@@ -23,7 +23,10 @@ def test_mcp_exposes_registry_tools_and_agent(tmp_path: Path):
         async with Client(server) as client:
             tools = await client.list_tools()
             names = {tool.name for tool in tools}
-            assert names == {entry.name for entry in get_tools()} | {"ask_claw"}
+            assert names == {entry.name for entry in get_tools()} | {
+                "ask_claw",
+                "claw_identity",
+            }
 
             by_name = {tool.name: tool for tool in tools}
             for entry in get_tools():
@@ -90,6 +93,38 @@ def test_mcp_registry_risk_is_reflected_in_annotations(tmp_path: Path):
             assert tools["run_shell"].annotations.destructiveHint is True
             assert tools["send_email"].annotations.openWorldHint is True
             assert tools["ask_claw"].annotations.destructiveHint is True
+            assert tools["claw_identity"].annotations.readOnlyHint is True
+
+    asyncio.run(main())
+
+
+def test_mcp_static_token_auth_assigns_tenant(tmp_path: Path):
+    server = create_mcp(
+        Settings(
+            workspace=tmp_path,
+            mcp_token="test-secret",
+            mcp_tenant="acme",
+        )
+    )
+
+    async def main():
+        token = await server.auth.verify_token("test-secret")
+        assert token is not None
+        assert token.claims["tenant"] == "acme"
+        assert await server.auth.verify_token("wrong") is None
+
+    asyncio.run(main())
+
+
+def test_mcp_identity_is_anonymous_without_auth(tmp_path: Path):
+    server = _server(tmp_path)
+
+    async def main():
+        async with Client(server) as client:
+            result = await client.call_tool("claw_identity", {})
+            assert result.is_error is False
+            assert result.structured_content["data"]["tenant"] == "default"
+            assert result.structured_content["data"]["authenticated"] is False
 
     asyncio.run(main())
 

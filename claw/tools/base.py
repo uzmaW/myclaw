@@ -22,6 +22,7 @@ class ToolContext:
     settings: Settings
     session_id: int | None = None
     run_id: str = ""
+    tenant_id: str = "default"
     auto_approve: bool = False
     approver: Callable[[str, str, dict[str, Any]], Awaitable[bool]] | None = None
     on_event: Callable[[dict[str, Any]], Awaitable[None]] | None = None
@@ -182,12 +183,16 @@ def _hint_for(exc: Exception) -> str:
     return ""
 
 
-async def call_tool(name: str, arguments: dict[str, Any], ctx: ToolContext) -> ToolResult:
+async def call_tool(
+    name: str, arguments: dict[str, Any], ctx: ToolContext
+) -> ToolResult:
     load_all_tools()
     settings = ctx.settings
     entry = REGISTRY.get(name)
     if entry is None:
-        return ToolResult(f"Unknown tool: {name}. Available: {', '.join(sorted(REGISTRY))}", ok=False)
+        return ToolResult(
+            f"Unknown tool: {name}. Available: {', '.join(sorted(REGISTRY))}", ok=False
+        )
 
     if entry.risk == PRIVILEGED and not ctx.auto_approve:
         allowed = await ctx.request_approval(name, arguments)

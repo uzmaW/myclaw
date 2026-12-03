@@ -9,7 +9,8 @@ from typing import Any
 
 from fastmcp import FastMCP
 from fastmcp.resources import ResourceContent, ResourceResult
-from fastmcp.server.dependencies import get_context
+from fastmcp.server.auth import StaticTokenVerifier
+from fastmcp.server.dependencies import get_access_token, get_context
 from fastmcp.tools import FunctionTool, ToolResult
 from mcp.types import ToolAnnotations
 
@@ -36,6 +37,7 @@ with `auto_approve` set to true only when the user explicitly authorised it.
 """
 
 READ_ONLY_TOOLS = {
+    "claw_identity",
     "forecast_series",
     "list_files",
     "list_pdf_pages",
@@ -101,6 +103,31 @@ def _jsonable(value: Any) -> Any:
     return json.loads(json.dumps(value, default=str))
 
 
+def _auth_provider(settings: Settings) -> StaticTokenVerifier | None:
+    if not settings.mcp_token:
+        return None
+    return StaticTokenVerifier(
+        {
+            settings.mcp_token: {
+                "client_id": "claw-mcp",
+                "scopes": ["claw"],
+                "tenant": settings.mcp_tenant,
+            }
+        }
+    )
+
+
+def _tenant_from_token() -> str:
+    try:
+        token = get_access_token()
+    except Exception:  # noqa: BLE001 - stdio/in-memory transports may have no request
+        return "default"
+    if token is None:
+        return "default"
+    claims = token.claims or {}
+    return str(claims.get("tenant") or "default")
+
+
 def _tool_annotations(entry: Tool) -> ToolAnnotations:
     return ToolAnnotations(
         title=entry.name.replace("_", " ").title(),
@@ -144,6 +171,7 @@ def create_mcp(settings: Settings | None = None) -> FastMCP:
         SERVER_NAME,
         version=SERVER_VERSION,
         instructions=INSTRUCTIONS,
+        auth=_auth_provider(server_settings),
     )
 
     def tool_handler(entry: Tool):
@@ -152,6 +180,7 @@ def create_mcp(settings: Settings | None = None) -> FastMCP:
             ctx = ToolContext(
                 settings=server_settings,
                 approver=_approve,
+                tenant_id=_tenant_from_token(),
                 auto_approve=False,
             )
             return _mcp_result(await call_tool(entry.name, arguments, ctx))
@@ -179,6 +208,7 @@ def create_mcp(settings: Settings | None = None) -> FastMCP:
         ctx = ToolContext(
             settings=server_settings,
             approver=_approve,
+            tenant_id=_tenant_from_token(),
             auto_approve=auto_approve,
         )
         agent = Agent(ctx=ctx, auto_approve=auto_approve)
@@ -208,6 +238,48 @@ def create_mcp(settings: Settings | None = None) -> FastMCP:
                 "steps": final.get("steps"),
             },
         )
+
+    async def claw_identity() -> ToolResult:
+        try:
+            token = get_access_token()
+        except Exception:  # noqa: BLE001
+            token = None
+        claims = (token.claims or {}) if token else {}
+        payload = {
+            "authenticated": token is not None,
+            "client_id": token.client_id if token else None,
+            "subject": token.subject if token else None,
+            "scopes": token.scopes if token else [],
+            "tenant": claims.get("tenant") or "default",
+        }
+        return ToolResult(
+            content=json.dumps(payload, indent=2),
+            structured_content={
+                "ok": True,
+                "output": json.dumps(payload),
+                "data": payload,
+            },
+        )
+
+    server.add_tool(
+        FunctionTool(
+            name="claw_identity",
+            description=(
+                "Return the authenticated MCP caller's client id, scopes, subject and tenant. "
+                "Useful for debugging token scopes and tenant isolation."
+            ),
+            parameters={"type": "object", "properties": {}, "required": []},
+            output_schema=TOOL_OUTPUT_SCHEMA,
+            annotations=ToolAnnotations(
+                title="Claw Identity",
+                readOnlyHint=True,
+                destructiveHint=False,
+                idempotentHint=True,
+                openWorldHint=False,
+            ),
+            fn=claw_identity,
+        )
+    )
 
     server.add_tool(
         FunctionTool(

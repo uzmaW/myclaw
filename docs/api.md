@@ -29,7 +29,11 @@ streams **NDJSON**.
 
 ## MCP server
 
-`/mcp` is a Streamable HTTP MCP endpoint. It exposes every registered tool with the
+`/mcp` is a Streamable HTTP MCP endpoint. By default it is unauthenticated for local use.
+Set `CLAW_MCP_TOKEN` to require `Authorization: Bearer <token>`; set `CLAW_MCP_TENANT`
+to attach a tenant to that token. The token's identity is available through the
+`claw_identity` tool.
+ It exposes every registered tool with the
 same names and schemas as `/api/tools`, plus `ask_claw`, which runs the full agent loop.
 Privileged tools request approval through MCP elicitation; clients that cannot elicit
 can use `ask_claw` with `auto_approve` when the user has authorised it.
