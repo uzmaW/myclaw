@@ -34,6 +34,7 @@ class Settings(BaseSettings):
     # database
     db_url: str = "postgresql://claw:claw@localhost:5436/claw"
     embed_dim: int = 384
+    db_statement_timeout_ms: int = 5000
 
     # agent
     max_steps: int = 8

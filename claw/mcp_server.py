@@ -38,6 +38,8 @@ with `auto_approve` set to true only when the user explicitly authorised it.
 
 READ_ONLY_TOOLS = {
     "claw_identity",
+    "db_query",
+    "db_schema",
     "forecast_series",
     "list_files",
     "list_pdf_pages",

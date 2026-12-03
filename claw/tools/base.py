@@ -242,6 +242,7 @@ def load_all_tools() -> None:
         return
     from . import (  # noqa: F401
         data,
+        database,
         exec as exec_tools,
         files,
         forecast,

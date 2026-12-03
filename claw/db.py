@@ -13,7 +13,16 @@ from psycopg.types.json import Jsonb
 
 from .config import get_settings
 
-__all__ = ["Jsonb", "connect", "query", "query_one", "execute", "fetchval", "vec"]
+__all__ = [
+    "Jsonb",
+    "connect",
+    "query",
+    "query_one",
+    "read_query",
+    "execute",
+    "fetchval",
+    "vec",
+]
 
 
 def vec(values: list[float] | tuple) -> list[float]:
@@ -22,7 +31,9 @@ def vec(values: list[float] | tuple) -> list[float]:
 
 
 def connect():
-    return psycopg.connect(get_settings().db_url, row_factory=dict_row, autocommit=False)
+    return psycopg.connect(
+        get_settings().db_url, row_factory=dict_row, autocommit=False
+    )
 
 
 @contextmanager
@@ -38,15 +49,53 @@ def tx() -> Iterator[psycopg.Connection]:
         conn.close()
 
 
-def query(sql_str: str, params: Sequence[Any] | dict[str, Any] | None = None) -> list[dict]:
+def query(
+    sql_str: str, params: Sequence[Any] | dict[str, Any] | None = None
+) -> list[dict]:
     with tx() as conn:
         with conn.execute(sql_str, params or ()) as cur:
             return list(cur.fetchall())
 
 
-def query_one(sql_str: str, params: Sequence[Any] | dict[str, Any] | None = None) -> dict | None:
+def query_one(
+    sql_str: str, params: Sequence[Any] | dict[str, Any] | None = None
+) -> dict | None:
     rows = query(sql_str, params)
     return rows[0] if rows else None
+
+
+def read_query(
+    sql_str: str,
+    params: Sequence[Any] | dict[str, Any] | None = None,
+    max_rows: int = 100,
+) -> tuple[list[dict], list[str], bool]:
+    """Run a SELECT in a read-only transaction with a timeout and row cap.
+
+    Returns ``(rows, columns, truncated)``. The caller still owns SQL validation;
+    Postgres enforces read-only mode as a second line of defence.
+    """
+    settings = get_settings()
+    limit = max(1, int(max_rows))
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SET TRANSACTION READ ONLY")
+            cur.execute(
+                "SET LOCAL statement_timeout = %s",
+                (f"{max(1, settings.db_statement_timeout_ms)}ms",),
+            )
+            cur.execute(sql_str, params or ())
+            if cur.description is None:
+                return [], [], False
+            columns = [desc.name for desc in cur.description]
+            rows = cur.fetchmany(limit + 1)
+            truncated = len(rows) > limit
+            return list(rows[:limit]), columns, truncated
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def execute(sql_str: str, params: Sequence[Any] | dict[str, Any] | None = None) -> int:

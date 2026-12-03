@@ -9,7 +9,7 @@ Built on the three-tier stack:
 
 | Tier | What it is here |
 |------|-----------------|
-| **Tools** | 23 registered tools — file I/O, `profile_csv` / `query_data` (DuckDB) / `make_chart`, `forecast_series` (backtested projections), `read_pdf` / `pdf_tables`, `run_python`, gated `run_shell`, `rag_ingest` / `rag_search`, `remember` / `recall_memory`, `send_email` (Go SMTP sender), `delegate` (sub-agents) |
+| **Tools** | 25 registered tools — file I/O, `profile_csv` / `query_data` (DuckDB) / `make_chart`, `forecast_series` (backtested projections), `read_pdf` / `pdf_tables`, `run_python`, gated `run_shell`, `rag_ingest` / `rag_search`, `remember` / `recall_memory`, `send_email` (Go SMTP sender), `delegate` (sub-agents) |
 | **Skills** | `claw/skills/*.md` — self-contained workflows injected into the system prompt (`csv-analysis`, `pdf-workflow`, `rag-retrieval`, `report-writer`, `forecasting`, always-on `tool-discipline`) |
 | **Sub-agents** | `claw/core/subagents.py` — `data_analyst` and `forecasting_specialist` run their own tool loop with a narrow tool set and return one written report |
 | **Claw** | the agent loop: streams a completion, dispatches tool calls, enforces approval gates, recalls memory, persists every session |
