@@ -618,3 +618,118 @@ def test_db_query_returns_structured_rows(monkeypatch, ctx: ToolContext):
     assert result.data["columns"] == ["id", "title"]
     assert result.data["rows"] == rows
     assert result.data["truncated"] is True
+
+
+# ---------------------------------------------------------------- session tools
+def test_session_tools_are_registered():
+    load_all_tools()
+    assert REGISTRY["list_sessions"].risk == SAFE
+    assert REGISTRY["session_summary"].risk == SAFE
+    assert REGISTRY["create_session"].risk == SAFE
+    assert REGISTRY["delete_session"].risk == PRIVILEGED
+
+
+def test_list_sessions_paginates_and_returns_cursor(monkeypatch, ctx: ToolContext):
+    import asyncio
+
+    from claw.tools import sessions as session_tools
+    from claw.tools.base import call_tool
+
+    rows = [
+        {
+            "id": 9,
+            "title": "newest",
+            "created_at": "2026-01-01",
+            "updated_at": "2026-01-02",
+            "messages": 4,
+            "tool_events": 2,
+        },
+        {
+            "id": 8,
+            "title": "older",
+            "created_at": "2026-01-01",
+            "updated_at": "2026-01-01",
+            "messages": 1,
+            "tool_events": 0,
+        },
+        {
+            "id": 7,
+            "title": "oldest",
+            "created_at": "2026-01-01",
+            "updated_at": "2026-01-01",
+            "messages": 0,
+            "tool_events": 0,
+        },
+    ]
+    captured = {}
+
+    def fake_query(sql, params=None):
+        captured["sql"] = sql
+        captured["params"] = params
+        return rows
+
+    monkeypatch.setattr(session_tools, "query", fake_query)
+    result = asyncio.run(
+        call_tool("list_sessions", {"limit": 2, "search": "test"}, ctx)
+    )
+    assert result.ok is True
+    assert "newest" in result.output and "older" in result.output
+    assert "oldest" not in result.output
+    assert result.data["count"] == 2
+    assert result.data["next_cursor"] == 8
+    assert captured["params"][-1] == 3
+    assert "ILIKE" in captured["sql"]
+
+
+def test_session_summary_reports_totals(monkeypatch, ctx: ToolContext):
+    import asyncio
+
+    from claw.tools import sessions as session_tools
+    from claw.tools.base import call_tool
+
+    monkeypatch.setattr(
+        session_tools.sessions,
+        "get_session",
+        lambda session_id: {
+            "id": session_id,
+            "title": "demo",
+            "created_at": "2026-01-01",
+            "updated_at": "2026-01-02",
+        },
+    )
+    calls = {"n": 0}
+
+    def fake_query(sql, params=None):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return [{"messages": 5, "tool_events": 3, "failures": 1}]
+        return [{"tool": "read_file", "calls": 2, "failures": 0}]
+
+    monkeypatch.setattr(session_tools, "query", fake_query)
+    result = asyncio.run(call_tool("session_summary", {"session_id": 4}, ctx))
+    assert result.ok is True
+    assert "messages: 5" in result.output
+    assert "read_file: 2 calls" in result.output
+    assert result.data["totals"]["failures"] == 1
+
+
+def test_create_and_delete_session_tools(monkeypatch, ctx: ToolContext):
+    import asyncio
+
+    from claw.tools import sessions as session_tools
+    from claw.tools.base import call_tool
+
+    monkeypatch.setattr(session_tools.sessions, "create_session", lambda title: 42)
+    created = asyncio.run(call_tool("create_session", {"title": "  plan  "}, ctx))
+    assert created.ok is True
+    assert created.data["id"] == 42
+    assert created.data["title"] == "plan"
+
+    monkeypatch.setattr(
+        session_tools.sessions, "get_session", lambda session_id: {"id": session_id}
+    )
+    deleted_ids = []
+    monkeypatch.setattr(session_tools.sessions, "delete_session", deleted_ids.append)
+    deleted = asyncio.run(call_tool("delete_session", {"session_id": 42}, ctx))
+    assert deleted.ok is True
+    assert deleted_ids == [42]

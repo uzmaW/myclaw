@@ -41,6 +41,7 @@ READ_ONLY_TOOLS = {
     "db_query",
     "db_schema",
     "forecast_series",
+    "list_sessions",
     "list_files",
     "list_pdf_pages",
     "pdf_tables",
@@ -51,10 +52,12 @@ READ_ONLY_TOOLS = {
     "read_file",
     "read_pdf",
     "recall_memory",
+    "session_summary",
 }
 
 DESTRUCTIVE_TOOLS = {
     "delete_file",
+    "delete_session",
     "forget_memory",
     "rag_forget",
     "run_shell",

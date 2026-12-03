@@ -14,7 +14,7 @@ layer for real work, markdown **skills** that teach repeatable workflows, and lo
 | [web-ui.md](web-ui.md) | The web interface at `http://localhost:8787`: panels, streaming, approvals |
 | [architecture.md](architecture.md) | Services, the agent loop, system prompt, persistence |
 | [api.md](api.md) | HTTP endpoints + the NDJSON streaming event protocol |
-| [tools-and-skills.md](tools-and-skills.md) | All 25 tools (risk levels), all 6 skills, sub-agents, adding your own |
+| [tools-and-skills.md](tools-and-skills.md) | All 29 tools (risk levels), all 6 skills, sub-agents, adding your own |
 | [cli.md](cli.md) | CLI subcommands and slash commands |
 | [operations.md](operations.md) | Configuration, performance tuning, tests, troubleshooting, security |
 | [demo-video.md](demo-video.md) | How the customer demo video is recorded and polished |

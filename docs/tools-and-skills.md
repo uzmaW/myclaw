@@ -2,7 +2,7 @@
 
 ## Tools
 
-25 tools are registered (`GET /api/tools`, or `/tools` in the CLI). Risk levels:
+29 tools are registered (`GET /api/tools`, or `/tools` in the CLI). Risk levels:
 
 * **safe** — runs without asking (still sandboxed to `data/`).
 * **privileged** — always needs approval: `run_shell`, `delete_file`, `rag_forget`.
@@ -42,6 +42,15 @@
 | `rag_search` | safe | semantic search across every ingested document, top-k passages |
 | `rag_documents` | safe | list ingested documents with chunk counts |
 | `rag_forget` | **privileged** | remove a document **and all its chunks** |
+
+### Sessions (paginated application data)
+
+| Tool | Risk | What it does |
+|---|---|---|
+| `list_sessions` | safe | paginated session list with title filters and a `before_id` cursor |
+| `session_summary` | safe | message/tool totals and top tools without loading a full transcript |
+| `create_session` | safe | create an empty session |
+| `delete_session` | **privileged** | delete a session and its messages/tool events |
 
 ### Database (Postgres, read-only)
 

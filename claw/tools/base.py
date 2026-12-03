@@ -250,6 +250,7 @@ def load_all_tools() -> None:
         memory_tools,
         pdf,
         rag,
+        sessions,
         subagent,
     )
 
