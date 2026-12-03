@@ -8,7 +8,12 @@ from pathlib import Path
 from fastmcp import Client
 
 from claw.config import Settings
-from claw.mcp_server import AGENT_OUTPUT_SCHEMA, TOOL_OUTPUT_SCHEMA, create_mcp
+from claw.mcp_server import (
+    AGENT_OUTPUT_SCHEMA,
+    APP_RESOURCE_URI,
+    TOOL_OUTPUT_SCHEMA,
+    create_mcp,
+)
 from claw.tools.base import get_tools
 
 
@@ -26,6 +31,7 @@ def test_mcp_exposes_registry_tools_and_agent(tmp_path: Path):
             assert names == {entry.name for entry in get_tools()} | {
                 "ask_claw",
                 "claw_identity",
+                "open_claw_app",
             }
 
             by_name = {tool.name: tool for tool in tools}
@@ -94,6 +100,7 @@ def test_mcp_registry_risk_is_reflected_in_annotations(tmp_path: Path):
             assert tools["send_email"].annotations.openWorldHint is True
             assert tools["ask_claw"].annotations.destructiveHint is True
             assert tools["claw_identity"].annotations.readOnlyHint is True
+            assert tools["open_claw_app"].annotations.readOnlyHint is True
 
     asyncio.run(main())
 
@@ -226,3 +233,55 @@ def test_mcp_exposes_workspace_resources_and_prompts(tmp_path: Path):
             assert "what changed?" in text
 
     asyncio.run(main())
+
+
+def test_mcp_apps_ui_resource_and_entry_tool(tmp_path: Path):
+    server = _server(tmp_path)
+
+    async def main():
+        async with Client(server) as client:
+            tools = {tool.name: tool for tool in await client.list_tools()}
+            entry = tools["open_claw_app"]
+            assert entry.meta["ui"]["resourceUri"] == APP_RESOURCE_URI
+            assert entry.meta["ui"]["visibility"] == ["model"]
+
+            opened = await client.call_tool("open_claw_app", {})
+            assert opened.is_error is False
+            assert opened.structured_content["data"]["resource_uri"] == APP_RESOURCE_URI
+            assert "ui://claw/app" in opened.content[0].text
+
+            resources = {str(item.uri): item for item in await client.list_resources()}
+            assert APP_RESOURCE_URI in resources
+            assert resources[APP_RESOURCE_URI].mimeType == "text/html;profile=mcp-app"
+
+            html = await client.read_resource(APP_RESOURCE_URI)
+            text = html[0].text
+            assert html[0].mimeType == "text/html;profile=mcp-app"
+            assert "<title>Claw MCP App</title>" in text
+            assert "globalThis.MCPApps" in text
+            assert "callServerTool" in text
+            assert "ask_claw" in text
+            assert "@modelcontextprotocol/sdk/shared/protocol.js" not in text
+            assert "/*__MCP_APP_MODULE__*/" not in text
+
+    asyncio.run(main())
+
+
+def test_existing_web_ui_and_mcp_app_preview_coexist(tmp_path: Path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from claw.config import get_settings
+
+    monkeypatch.setenv("CLAW_WORKSPACE", str(tmp_path))
+    get_settings.cache_clear()
+    from claw.web.app import app
+
+    with TestClient(app) as client:
+        root = client.get("/")
+        preview = client.get("/mcp-app")
+        assert root.status_code == 200
+        assert preview.status_code == 200
+        assert "globalThis.MCPApps" not in root.text
+        assert "<title>Claw MCP App</title>" in preview.text
+        assert "globalThis.MCPApps" in preview.text
+    get_settings.cache_clear()

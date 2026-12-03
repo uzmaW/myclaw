@@ -9,6 +9,7 @@ streams **NDJSON**.
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/` | the single-file web UI (`claw/web/static/index.html`) |
+| `GET` | `/mcp-app` | standalone browser preview of the separate MCP Apps UI |
 | `GET` | `/api/status` | health + counts: model, llm/embed/database booleans, memories, documents, chunks, workspace, `supported_types`, `max_steps` |
 | `GET` | `/api/sessions` | list sessions (newest first: id, title, message count, timestamps) |
 | `POST` | `/api/sessions` | create a session (`{"title": "…"}`) |
@@ -25,7 +26,7 @@ streams **NDJSON**.
 | `DELETE` | `/api/memories/{id}` | forget one |
 | `GET` | `/api/skills` | name, description, triggers, always-on flag |
 | `GET` | `/api/tools` | name, risk (`safe` / `privileged`), description |
-| `POST` | `/mcp` | Streamable HTTP MCP endpoint: every tool plus `ask_claw` |
+| `POST` | `/mcp` | Streamable HTTP MCP endpoint: registry tools, `ask_claw`, `claw_identity`, `open_claw_app` |
 
 ## MCP server
 
@@ -34,8 +35,25 @@ Set `CLAW_MCP_TOKEN` to require `Authorization: Bearer <token>`; set `CLAW_MCP_T
 to attach a tenant to that token. The token's identity is available through the
 `claw_identity` tool. Tenant data is isolated by forced Postgres RLS and by separate
 `data/tenants/<tenant>/` workspaces; existing data belongs to `default`.
- It exposes every registered tool with the
-same names and schemas as `/api/tools`, plus `ask_claw`, which runs the full agent loop.
+It exposes every registered tool with the same names and schemas as `/api/tools`, plus
+`ask_claw`, which runs the full agent loop.
+
+### MCP Apps UI
+
+The separate MCP Apps layer is exposed by:
+
+- `open_claw_app` — a model-visible entry tool whose `_meta.ui.resourceUri` is
+  `ui://claw/app`.
+- `ui://claw/app` — a `text/html;profile=mcp-app` resource containing the offline,
+  self-contained app bundle. It uses the vendored `@modelcontextprotocol/ext-apps`
+  bridge and calls `ask_claw`, `list_files`, `rag_documents`, `list_sessions`, and
+  `claw_identity` through the host.
+- `/mcp-app` — the same HTML outside an MCP host, with a standalone `/api/chat`
+  fallback. The existing `/` UI is unchanged.
+
+The resource needs no CDN or other outbound asset request. Hosts that do not support
+MCP Apps can still use the entry tool's text result or the normal MCP tools.
+
 Privileged tools request approval through MCP elicitation; clients that cannot elicit
 can use `ask_claw` with `auto_approve` when the user has authorised it.
 
@@ -59,6 +77,7 @@ Tool results are designed for both models and UIs:
 | `claw://sessions/{session_id}` | one chat transcript as JSON |
 | `claw://skills` | markdown catalog of installed skills |
 | `claw://skills/{name}` | one full skill workflow |
+| `ui://claw/app` | self-contained MCP Apps HTML workspace |
 
 ### Prompts
 

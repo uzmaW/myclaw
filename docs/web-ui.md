@@ -9,6 +9,14 @@ Inside the compose network the app is `http://claw:8787`. Change the port with `
 It is a single self-contained file: `claw/web/static/index.html` (no build step, no CDN, no
 external fonts) served by FastAPI at `/`.
 
+## Separate MCP Apps UI
+
+`GET /mcp-app` serves the independent MCP Apps workspace in `claw/mcp_ui/`. It does not replace
+this interface. In an MCP Apps host, call `open_claw_app` and the host reads `ui://claw/app`;
+the app uses the vendored MCP Apps bridge to call `ask_claw` and workspace tools. In a plain
+browser, `/mcp-app` uses the same `/api/chat` NDJSON stream as this interface. Both interfaces
+can run at the same time.
+
 ## Layout
 
 ```

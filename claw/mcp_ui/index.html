@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Claw MCP App</title>
+  <style>
+    :root { color-scheme: light; --bg:#f5f7fb; --panel:#fff; --text:#172033; --muted:#63708a; --line:#dbe2ef; --accent:#3157d5; --accent-text:#fff; --user:#e8edff; --error:#a52a3a; }
+    :root[data-theme="dark"] { color-scheme: dark; --bg:#111722; --panel:#1b2433; --text:#edf2ff; --muted:#a3b0c8; --line:#354158; --accent:#8ca7ff; --accent-text:#111722; --user:#263659; --error:#ff9aa8; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+    main { max-width:900px; margin:0 auto; padding:20px; }
+    header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px; }
+    h1 { font-size:20px; margin:0; letter-spacing:-.02em; }
+    h1 small { display:block; color:var(--muted); font-size:12px; font-weight:400; margin-top:2px; }
+    #status { color:var(--muted); font-size:12px; text-align:right; }
+    #messages { display:flex; flex-direction:column; gap:10px; min-height:120px; margin-bottom:16px; }
+    .message { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px 14px; box-shadow:0 2px 8px #00000008; }
+    .message.user { background:var(--user); }
+    .message.error { border-color:var(--error); }
+    .message .label { color:var(--muted); font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; margin-bottom:6px; }
+    pre { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; margin:0; }
+    .hint { color:var(--muted); }
+    #chat-form { display:flex; gap:8px; align-items:flex-end; }
+    textarea { flex:1; min-height:64px; resize:vertical; border:1px solid var(--line); border-radius:10px; padding:10px 12px; background:var(--panel); color:var(--text); font:inherit; }
+    button { border:1px solid var(--line); border-radius:9px; padding:9px 12px; background:var(--panel); color:var(--text); cursor:pointer; font:inherit; }
+    button:hover:not(:disabled) { border-color:var(--accent); }
+    button:disabled { cursor:wait; opacity:.55; }
+    #send { background:var(--accent); color:var(--accent-text); border-color:var(--accent); min-width:76px; min-height:42px; }
+    .actions { display:flex; flex-wrap:wrap; gap:7px; margin:12px 0; }
+    .actions button { color:var(--muted); font-size:12px; padding:6px 9px; }
+    details { color:var(--muted); font-size:12px; margin-top:14px; }
+    details pre { max-height:180px; overflow:auto; margin-top:8px; font:11px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace; }
+    noscript { display:block; padding:12px; border:1px solid var(--error); border-radius:10px; }
+    @media (max-width:600px) { main { padding:12px; } #chat-form { flex-direction:column; align-items:stretch; } #send { width:100%; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Claw <small>MCP Apps workspace</small></h1>
+      <span id="status">Connecting…</span>
+    </header>
+    <section id="messages" aria-live="polite">
+      <article class="message">
+        <div class="label">Claw</div>
+        <pre>Ask a question about your workspace, documents, sessions, or data. In an MCP Apps host this panel calls the Claw MCP tools directly; in a plain browser it uses the existing Claw chat API.</pre>
+      </article>
+    </section>
+    <form id="chat-form">
+      <textarea id="message" required placeholder="e.g. List my files and summarise what is here" aria-label="Message for Claw"></textarea>
+      <button id="send" type="submit">Send</button>
+    </form>
+    <div class="actions" aria-label="Quick actions">
+      <button type="button" data-tool="list_files" data-prompt="List the files in my workspace.">Files</button>
+      <button type="button" data-tool="rag_documents" data-prompt="List the documents in my knowledge base.">Documents</button>
+      <button type="button" data-tool="list_sessions" data-prompt="List my recent sessions.">Sessions</button>
+      <button type="button" data-tool="claw_identity" data-prompt="Who am I connected as?">Identity</button>
+    </div>
+    <details>
+      <summary>Connection details</summary>
+      <pre id="connection">Standalone browser mode uses /api/chat. MCP host capabilities will appear here.</pre>
+    </details>
+    <noscript>This app needs JavaScript for the interactive UI. Use the open_claw_app tool's text result or the existing Claw web UI instead.</noscript>
+  </main>
+  <script type="module">/*__MCP_APP_MODULE__*/</script>
+</body>
+</html>

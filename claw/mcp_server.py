@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from fastmcp import FastMCP
+from fastmcp.apps import AppConfig, UI_MIME_TYPE, app_config_to_meta_dict
 from fastmcp.resources import ResourceContent, ResourceResult
 from fastmcp.server.auth import StaticTokenVerifier
 from fastmcp.server.dependencies import get_access_token, get_context
@@ -18,17 +19,25 @@ from .config import Settings, ensure_dirs, get_settings
 from .core import session as sessions
 from .core.agent import Agent
 from .core.skills import load_skills
+from .mcp_ui import render_app_html
 from .tenancy import normalize_tenant, tenant_scope, tenant_workspace
 from .tools.base import Tool, ToolContext, call_tool, get_tools
 from .tools.base import ToolResult as ClawToolResult
 
 SERVER_NAME = "Claw"
 SERVER_VERSION = "0.1.0"
+APP_RESOURCE_URI = "ui://claw/app"
+APP_TOOL_META = {
+    "ui": app_config_to_meta_dict(
+        AppConfig(resource_uri=APP_RESOURCE_URI, visibility=["model"])
+    )
+}
 
 INSTRUCTIONS = """\
 Claw is a local-first AI agent over a workspace of uploaded files and local services.
 
 Use `ask_claw` for anything that needs planning, multiple steps, or synthesis across files.
+Use `open_claw_app` when the user wants an interactive chat/workspace UI in an MCP Apps host.
 Use the individual tools for direct access to the same services: files, tabular analysis,
 PDFs, vector search, memory, forecasting, charts, email, and sub-agents.
 
@@ -39,6 +48,7 @@ with `auto_approve` set to true only when the user explicitly authorised it.
 
 READ_ONLY_TOOLS = {
     "claw_identity",
+    "open_claw_app",
     "db_query",
     "db_schema",
     "forecast_series",
@@ -329,7 +339,44 @@ def create_mcp(settings: Settings | None = None) -> FastMCP:
         )
     )
 
+    async def open_claw_app() -> ToolResult:
+        text = (
+            "Open the Claw MCP App to chat with the agent and use workspace tools. "
+            f"The UI resource is {APP_RESOURCE_URI}."
+        )
+        return ToolResult(
+            content=text,
+            structured_content={
+                "ok": True,
+                "output": text,
+                "data": {"resource_uri": APP_RESOURCE_URI, "app": "claw"},
+            },
+        )
+
+    server.add_tool(
+        FunctionTool(
+            name="open_claw_app",
+            description=(
+                "Open Claw's interactive MCP Apps workspace. Use this when the user wants "
+                "a chat panel, interactive file/document tools, or a visual workspace instead "
+                "of a text-only answer."
+            ),
+            parameters={"type": "object", "properties": {}, "required": []},
+            output_schema=TOOL_OUTPUT_SCHEMA,
+            annotations=ToolAnnotations(
+                title="Open Claw App",
+                readOnlyHint=True,
+                destructiveHint=False,
+                idempotentHint=True,
+                openWorldHint=False,
+            ),
+            meta=APP_TOOL_META,
+            fn=open_claw_app,
+        )
+    )
+
     _register_resources(server, server_settings)
+    _register_app_resource(server)
     _register_prompts(server)
 
     return server
@@ -466,6 +513,18 @@ def _register_resources(server: FastMCP, settings: Settings) -> None:
                     contents=[ResourceContent(body, mime_type="text/markdown")]
                 )
         raise ValueError(f"no such skill: {name}")
+
+
+def _register_app_resource(server: FastMCP) -> None:
+    @server.resource(
+        APP_RESOURCE_URI,
+        name="Claw MCP App",
+        description="Interactive Claw chat and workspace tools rendered by an MCP Apps host.",
+        mime_type=UI_MIME_TYPE,
+        app=AppConfig(prefers_border=True),
+    )
+    def claw_app_resource() -> str:
+        return render_app_html()
 
 
 def _register_prompts(server: FastMCP) -> None:

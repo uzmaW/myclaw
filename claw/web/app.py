@@ -19,6 +19,7 @@ from ..core.agent import Agent
 from ..db import execute, fetchval, query, query_one
 from ..llm import LLMClient
 from ..mcp_server import mcp_app
+from ..mcp_ui import render_app_html
 from ..tools.base import ToolContext, get_tools, load_all_tools
 from ..tools.rag import rag_ingest, supported_suffixes
 
@@ -59,6 +60,12 @@ def _safe_name(name: str) -> str:
 @app.get("/", response_class=HTMLResponse)
 async def index() -> FileResponse:
     return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/mcp-app", response_class=HTMLResponse)
+async def mcp_app_preview() -> HTMLResponse:
+    """Standalone browser preview of the separate MCP Apps UI layer."""
+    return HTMLResponse(render_app_html())
 
 
 @app.get("/api/status")
