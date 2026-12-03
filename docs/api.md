@@ -45,6 +45,25 @@ Tool results are designed for both models and UIs:
   `READ_ONLY_TOOLS`, `DESTRUCTIVE_TOOLS`, and `OPEN_WORLD_TOOLS` in
   `claw/mcp_server.py`.
 
+### Resources
+
+| URI | Contents |
+|---|---|
+| `claw://workspace` | JSON inventory of workspace files |
+| `claw://workspace/{path*}` | a text file from the workspace, with its MIME type |
+| `claw://sessions/{session_id}` | one chat transcript as JSON |
+| `claw://skills` | markdown catalog of installed skills |
+| `claw://skills/{name}` | one full skill workflow |
+
+### Prompts
+
+| Name | Arguments | Purpose |
+|---|---|---|
+| `summarize-workspace` | `focus?` | inventory and summarise the workspace |
+| `analyze-csv` | `path`, `question?` | profile a CSV and answer a grounded question |
+| `grounded-answer` | `question` | answer from the knowledge base with chunk citations |
+| `ask-claw` | `message` | route a request through the full agent loop |
+
 ## `POST /api/chat`
 
 ```jsonc

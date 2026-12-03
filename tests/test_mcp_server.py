@@ -143,3 +143,51 @@ def test_ask_claw_returns_agent_answer(tmp_path: Path, monkeypatch):
             assert result.structured_content["session_id"] == 7
 
     asyncio.run(main())
+
+
+def test_mcp_exposes_workspace_resources_and_prompts(tmp_path: Path):
+    (tmp_path / "uploads").mkdir()
+    (tmp_path / "uploads" / "hello.md").write_text("# hi\n", encoding="utf-8")
+    server = _server(tmp_path)
+
+    async def main():
+        async with Client(server) as client:
+            resources = {str(item.uri) for item in await client.list_resources()}
+            assert {"claw://workspace", "claw://skills"} <= resources
+
+            templates = {
+                item.uriTemplate for item in await client.list_resource_templates()
+            }
+            assert {
+                "claw://workspace/{path*}",
+                "claw://sessions/{session_id}",
+                "claw://skills/{name}",
+            } <= templates
+
+            workspace = await client.read_resource("claw://workspace")
+            assert "uploads/hello.md" in workspace[0].text
+            assert workspace[0].mimeType == "application/json"
+
+            file = await client.read_resource("claw://workspace/uploads/hello.md")
+            assert file[0].text == "# hi\n"
+            assert file[0].mimeType == "text/markdown"
+
+            skills = await client.read_resource("claw://skills")
+            assert "csv-analysis" in skills[0].text
+
+            prompts = {item.name for item in await client.list_prompts()}
+            assert {
+                "summarize-workspace",
+                "analyze-csv",
+                "grounded-answer",
+                "ask-claw",
+            } <= prompts
+
+            prompt = await client.get_prompt(
+                "analyze-csv", {"path": "uploads/hello.md", "question": "what changed?"}
+            )
+            text = prompt.messages[0].content.text
+            assert "uploads/hello.md" in text
+            assert "what changed?" in text
+
+    asyncio.run(main())

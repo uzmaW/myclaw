@@ -3,15 +3,20 @@
 from __future__ import annotations
 
 import json
+import mimetypes
+from pathlib import Path
 from typing import Any
 
 from fastmcp import FastMCP
+from fastmcp.resources import ResourceContent, ResourceResult
 from fastmcp.server.dependencies import get_context
 from fastmcp.tools import FunctionTool, ToolResult
 from mcp.types import ToolAnnotations
 
 from .config import Settings, ensure_dirs, get_settings
+from .core import session as sessions
 from .core.agent import Agent
+from .core.skills import load_skills
 from .tools.base import Tool, ToolContext, call_tool, get_tools
 from .tools.base import ToolResult as ClawToolResult
 
@@ -57,7 +62,10 @@ OPEN_WORLD_TOOLS = {"send_email"}
 TOOL_OUTPUT_SCHEMA = {
     "type": "object",
     "properties": {
-        "ok": {"type": "boolean", "description": "Whether the tool completed successfully."},
+        "ok": {
+            "type": "boolean",
+            "description": "Whether the tool completed successfully.",
+        },
         "output": {"type": "string", "description": "Human-readable tool output."},
         "data": {
             "type": "object",
@@ -72,7 +80,10 @@ TOOL_OUTPUT_SCHEMA = {
 AGENT_OUTPUT_SCHEMA = {
     "type": "object",
     "properties": {
-        "ok": {"type": "boolean", "description": "Whether the agent completed successfully."},
+        "ok": {
+            "type": "boolean",
+            "description": "Whether the agent completed successfully.",
+        },
         "text": {"type": "string", "description": "The agent's final answer."},
         "session_id": {
             "type": ["integer", "null"],
@@ -240,7 +251,182 @@ def create_mcp(settings: Settings | None = None) -> FastMCP:
         )
     )
 
+    _register_resources(server, server_settings)
+    _register_prompts(server)
+
     return server
+
+
+def _workspace_files(settings: Settings) -> list[Path]:
+    root = settings.workspace
+    if not root.exists():
+        return []
+    return [
+        path
+        for path in sorted(root.rglob("*"))
+        if path.is_file() and not any(part.startswith(".") for part in path.parts)
+    ]
+
+
+def _register_resources(server: FastMCP, settings: Settings) -> None:
+    @server.resource(
+        "claw://workspace",
+        name="Claw workspace",
+        description="Inventory of files currently inside the Claw workspace.",
+        mime_type="application/json",
+    )
+    def workspace_index() -> ResourceResult:
+        files = _workspace_files(settings)
+        payload = [
+            {
+                "path": str(path.relative_to(settings.workspace)),
+                "size": path.stat().st_size,
+                "suffix": path.suffix.lower(),
+            }
+            for path in files[:500]
+        ]
+        return ResourceResult(
+            contents=[
+                ResourceContent(
+                    json.dumps({"files": payload, "count": len(files)}, indent=2),
+                    mime_type="application/json",
+                )
+            ]
+        )
+
+    @server.resource(
+        "claw://workspace/{path*}",
+        name="Workspace file",
+        description="Read a text file from the Claw workspace by relative path.",
+        mime_type="text/plain",
+    )
+    def workspace_file(path: str) -> ResourceResult:
+        target = (settings.workspace / path).resolve()
+        root = settings.workspace.resolve()
+        if target != root and root not in target.parents:
+            raise ValueError(f"path escapes workspace: {path}")
+        if not target.is_file():
+            raise FileNotFoundError(f"no such file in workspace: {path}")
+        raw = target.read_bytes()
+        mime, _ = mimetypes.guess_type(target.name)
+        if mime and not (
+            mime.startswith("text/") or mime in {"application/json", "application/xml"}
+        ):
+            raise ValueError(f"{path} is binary ({mime}); use the dedicated Claw tool")
+        return ResourceResult(
+            contents=[
+                ResourceContent(
+                    raw.decode("utf-8", errors="replace"),
+                    mime_type=mime or "text/plain",
+                )
+            ]
+        )
+
+    @server.resource(
+        "claw://sessions/{session_id}",
+        name="Claw session",
+        description="Transcript of a Claw chat session, in OpenAI message format.",
+        mime_type="application/json",
+    )
+    def session_resource(session_id: int) -> ResourceResult:
+        session = sessions.get_session(int(session_id))
+        if session is None:
+            raise ValueError(f"no such session: {session_id}")
+        payload = {
+            "session": {
+                "id": session["id"],
+                "title": session["title"],
+                "created_at": str(session["created_at"]),
+                "updated_at": str(session["updated_at"]),
+            },
+            "messages": sessions.session_transcript(int(session_id)),
+        }
+        return ResourceResult(
+            contents=[
+                ResourceContent(
+                    json.dumps(payload, indent=2, default=str),
+                    mime_type="application/json",
+                )
+            ]
+        )
+
+    @server.resource(
+        "claw://skills",
+        name="Claw skills",
+        description="Catalog of repeatable workflows installed in Claw.",
+        mime_type="text/markdown",
+    )
+    def skills_resource() -> ResourceResult:
+        lines = ["# Claw skills", ""]
+        for skill in load_skills():
+            flags = " (always on)" if skill.always else ""
+            lines.append(f"- **{skill.name}**{flags}: {skill.description}")
+        return ResourceResult(
+            contents=[
+                ResourceContent("\n".join(lines) + "\n", mime_type="text/markdown")
+            ]
+        )
+
+    @server.resource(
+        "claw://skills/{name}",
+        name="Claw skill",
+        description="Full markdown workflow for one Claw skill.",
+        mime_type="text/markdown",
+    )
+    def skill_resource(name: str) -> ResourceResult:
+        for skill in load_skills():
+            if skill.name == name:
+                body = f"# {skill.name}\n\n{skill.description}\n\n{skill.body}\n"
+                return ResourceResult(
+                    contents=[ResourceContent(body, mime_type="text/markdown")]
+                )
+        raise ValueError(f"no such skill: {name}")
+
+
+def _register_prompts(server: FastMCP) -> None:
+    @server.prompt(
+        "summarize-workspace",
+        description="Ask Claw to inventory and summarise the current workspace.",
+    )
+    def summarize_workspace(focus: str = "the most important findings") -> str:
+        return (
+            "You are working inside the Claw workspace. Call list_files first. "
+            "Read the relevant files with read_file, profile_csv, or read_pdf, then "
+            f"summarise {focus}. Cite the file paths you used and call out gaps."
+        )
+
+    @server.prompt(
+        "analyze-csv",
+        description="Ask Claw to profile a CSV and answer a question about it.",
+    )
+    def analyze_csv(path: str, question: str = "summarise the key trends") -> str:
+        return (
+            f"Analyse the CSV at `{path}` using profile_csv and query_data. "
+            f"Answer this question: {question}. Show the queries you ran and keep the "
+            "final answer grounded in the returned rows."
+        )
+
+    @server.prompt(
+        "grounded-answer",
+        description="Ask Claw to answer from ingested documents and cite chunks.",
+    )
+    def grounded_answer(question: str) -> str:
+        return (
+            f"Answer this question using the knowledge base: {question}. "
+            "Call rag_search first. Cite every claim with the document name and chunk id. "
+            "If the retrieved passages do not support an answer, say you do not know "
+            "instead of guessing."
+        )
+
+    @server.prompt(
+        "ask-claw",
+        description="Send a request through Claw's full agent loop.",
+    )
+    def ask_claw_prompt(message: str) -> str:
+        return (
+            f"Use the ask_claw tool with this request: {message}. "
+            "Return the agent's final answer and mention any tool failures."
+        )
 
 
 mcp = create_mcp()
