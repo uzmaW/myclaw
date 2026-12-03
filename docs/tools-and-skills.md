@@ -39,7 +39,7 @@
 | Tool | Risk | What it does |
 |---|---|---|
 | `rag_ingest` | safe | add a file/folder to the vector store (chunk → embed → store) |
-| `rag_search` | safe | semantic search across every ingested document, top-k passages |
+| `rag_search` | safe | pgvector semantic search with typed document/chunk citations; abstains below `CLAW_RAG_MIN_SCORE` |
 | `rag_documents` | safe | list ingested documents with chunk counts |
 | `rag_forget` | **privileged** | remove a document **and all its chunks** |
 

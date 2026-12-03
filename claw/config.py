@@ -58,6 +58,7 @@ class Settings(BaseSettings):
     embed_batch: int = 8
     embed_max_chars: int = 1000
     rag_top_k: int = 6
+    rag_min_score: float = 0.25
 
     # MCP access — leave the token empty for local-only, unauthenticated use
     mcp_token: str = ""

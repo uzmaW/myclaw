@@ -49,6 +49,7 @@ Every setting is an environment variable with the `CLAW_` prefix; put overrides 
 | `CLAW_CHUNK_SIZE` / `CLAW_CHUNK_OVERLAP` | `800` / `120` | capped by the embedding model's 512-token window |
 | `CLAW_EMBED_MAX_CHARS` | `1000` | hard cap per embedded chunk |
 | `CLAW_RAG_TOP_K` | `6` | passages returned by `rag_search` |
+| `CLAW_RAG_MIN_SCORE` | `0.25` | minimum cosine similarity; below this, `rag_search` returns `abstained: true` |
 | `CLAW_EMBED_DIM` | `384` | must match the embedding model |
 | `CLAW_DB_URL` | `postgresql://claw_app:claw@localhost:5436/claw` | |
 | `CLAW_WORKSPACE` | `/workspace/data` | in-container path of `./data` |
@@ -122,6 +123,7 @@ Levers, in order of effect:
 docker compose exec claw python -m pytest -q                     # unit tests, no model needed
 docker compose exec claw ruff check claw tests --select F,E9
 docker compose exec claw python -m compileall -q claw
+python3 tests/eval_retrieval.py                         # deterministic citation/abstain eval
 python3 tests/e2e_chat.py "grand total revenue by region"        # real model + DB round trip
 python3 tests/e2e_chat.py "run ls -la" --answer-requests allow   # approval path
 ```

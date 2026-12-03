@@ -96,6 +96,7 @@ services:
       # a single LLM call: local CPU prefill can need 5+ minutes for a long turn
       CLAW_LLM_TIMEOUT: ${CLAW_LLM_TIMEOUT:-900}
       CLAW_CHUNK_SIZE: ${CLAW_CHUNK_SIZE:-800}
+      CLAW_RAG_MIN_SCORE: ${CLAW_RAG_MIN_SCORE:-0.25}
       CLAW_DEBUG: ${CLAW_DEBUG:-0}
       # mail — the local Go sender (emailer/) talks SMTP to this host:port
       CLAW_SMTP_HOST: ${CLAW_SMTP_HOST:-host.docker.internal}
