@@ -25,7 +25,10 @@ _ENV = {
     parameters={
         "type": "object",
         "properties": {
-            "code": {"type": "string", "description": "Python source code. Relative paths resolve to workspace/data."},
+            "code": {
+                "type": "string",
+                "description": "Python source code. Relative paths resolve to workspace/data.",
+            },
         },
         "required": ["code"],
     },
@@ -35,7 +38,7 @@ def run_python(ctx: ToolContext, code: str) -> ToolResult:
     try:
         proc = subprocess.run(
             [sys.executable, "-c", code],
-            cwd=str(ctx.settings.workspace),
+            cwd=str(ctx.workspace),
             env=_ENV,
             capture_output=True,
             text=True,
@@ -56,7 +59,11 @@ def run_python(ctx: ToolContext, code: str) -> ToolResult:
     if not parts:
         parts.append("(no output — assign a variable and print() it)")
     status = "ok" if proc.returncode == 0 else f"exit code {proc.returncode}"
-    return ToolResult("\n".join(parts), ok=proc.returncode == 0, data={"returncode": proc.returncode, "status": status})
+    return ToolResult(
+        "\n".join(parts),
+        ok=proc.returncode == 0,
+        data={"returncode": proc.returncode, "status": status},
+    )
 
 
 @tool(
@@ -78,12 +85,14 @@ def run_shell(ctx: ToolContext, command: str) -> ToolResult:
     banned = ("rm -rf /", "mkfs", ":(){", "dd if=/dev/zero", "> /dev/sda")
     for bad in banned:
         if bad in command:
-            return ToolResult(f"Refusing to run obviously destructive command: {command}", ok=False)
+            return ToolResult(
+                f"Refusing to run obviously destructive command: {command}", ok=False
+            )
     try:
         proc = subprocess.run(
             command,
             shell=True,
-            cwd=str(ctx.settings.workspace),
+            cwd=str(ctx.workspace),
             env=_ENV,
             capture_output=True,
             text=True,
@@ -94,4 +103,6 @@ def run_shell(ctx: ToolContext, command: str) -> ToolResult:
     out = (proc.stdout or "").strip()
     err = (proc.stderr or "").strip()
     body = "\n".join(p for p in (out, err) if p) or "(no output)"
-    return ToolResult(body, ok=proc.returncode == 0, data={"returncode": proc.returncode})
+    return ToolResult(
+        body, ok=proc.returncode == 0, data={"returncode": proc.returncode}
+    )

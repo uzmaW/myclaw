@@ -18,6 +18,7 @@ from .config import Settings, ensure_dirs, get_settings
 from .core import session as sessions
 from .core.agent import Agent
 from .core.skills import load_skills
+from .tenancy import normalize_tenant, tenant_scope, tenant_workspace
 from .tools.base import Tool, ToolContext, call_tool, get_tools
 from .tools.base import ToolResult as ClawToolResult
 
@@ -130,7 +131,7 @@ def _tenant_from_token() -> str:
     if token is None:
         return "default"
     claims = token.claims or {}
-    return str(claims.get("tenant") or "default")
+    return normalize_tenant(str(claims.get("tenant") or "default"))
 
 
 def _tool_annotations(entry: Tool) -> ToolAnnotations:
@@ -334,14 +335,16 @@ def create_mcp(settings: Settings | None = None) -> FastMCP:
     return server
 
 
-def _workspace_files(settings: Settings) -> list[Path]:
-    root = settings.workspace
+def _workspace_files(settings: Settings, root: Path | None = None) -> list[Path]:
+    root = root or settings.workspace
     if not root.exists():
         return []
     return [
         path
         for path in sorted(root.rglob("*"))
-        if path.is_file() and not any(part.startswith(".") for part in path.parts)
+        if path.is_file()
+        and not any(part.startswith(".") for part in path.parts)
+        and path.relative_to(root).parts[0] != "tenants"
     ]
 
 
@@ -353,10 +356,11 @@ def _register_resources(server: FastMCP, settings: Settings) -> None:
         mime_type="application/json",
     )
     def workspace_index() -> ResourceResult:
-        files = _workspace_files(settings)
+        root = tenant_workspace(settings.workspace, _tenant_from_token())
+        files = _workspace_files(settings, root)
         payload = [
             {
-                "path": str(path.relative_to(settings.workspace)),
+                "path": str(path.relative_to(root)),
                 "size": path.stat().st_size,
                 "suffix": path.suffix.lower(),
             }
@@ -378,10 +382,13 @@ def _register_resources(server: FastMCP, settings: Settings) -> None:
         mime_type="text/plain",
     )
     def workspace_file(path: str) -> ResourceResult:
-        target = (settings.workspace / path).resolve()
-        root = settings.workspace.resolve()
+        root = tenant_workspace(settings.workspace, _tenant_from_token()).resolve()
+        target = (root / path).resolve()
         if target != root and root not in target.parents:
             raise ValueError(f"path escapes workspace: {path}")
+        relative = target.relative_to(root)
+        if relative.parts and relative.parts[0] == "tenants":
+            raise ValueError("the tenants directory is reserved")
         if not target.is_file():
             raise FileNotFoundError(f"no such file in workspace: {path}")
         raw = target.read_bytes()
@@ -406,18 +413,19 @@ def _register_resources(server: FastMCP, settings: Settings) -> None:
         mime_type="application/json",
     )
     def session_resource(session_id: int) -> ResourceResult:
-        session = sessions.get_session(int(session_id))
-        if session is None:
-            raise ValueError(f"no such session: {session_id}")
-        payload = {
-            "session": {
-                "id": session["id"],
-                "title": session["title"],
-                "created_at": str(session["created_at"]),
-                "updated_at": str(session["updated_at"]),
-            },
-            "messages": sessions.session_transcript(int(session_id)),
-        }
+        with tenant_scope(_tenant_from_token()):
+            session = sessions.get_session(int(session_id))
+            if session is None:
+                raise ValueError(f"no such session: {session_id}")
+            payload = {
+                "session": {
+                    "id": session["id"],
+                    "title": session["title"],
+                    "created_at": str(session["created_at"]),
+                    "updated_at": str(session["updated_at"]),
+                },
+                "messages": sessions.session_transcript(int(session_id)),
+            }
         return ResourceResult(
             contents=[
                 ResourceContent(

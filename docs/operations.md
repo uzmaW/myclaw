@@ -50,8 +50,31 @@ Every setting is an environment variable with the `CLAW_` prefix; put overrides 
 | `CLAW_EMBED_MAX_CHARS` | `1000` | hard cap per embedded chunk |
 | `CLAW_RAG_TOP_K` | `6` | passages returned by `rag_search` |
 | `CLAW_EMBED_DIM` | `384` | must match the embedding model |
-| `CLAW_DB_URL` | `postgresql://claw:claw@localhost:5436/claw` | |
+| `CLAW_DB_URL` | `postgresql://claw_app:claw@localhost:5436/claw` | |
 | `CLAW_WORKSPACE` | `/workspace/data` | in-container path of `./data` |
+
+### Tenancy and the database connector
+
+Fresh databases include `scripts/migrations/007-tenancy.sql` through `scripts/init-db.sql`.
+For an existing database, apply it once as the administrative `claw` user:
+
+```bash
+docker compose exec -T db psql -U claw -d claw < scripts/migrations/007-tenancy.sql
+```
+
+The application uses `claw_app` (not the Docker superuser `claw`) because superusers bypass RLS.
+The local development password is `claw`; change it and `CLAW_DB_URL` for any shared deployment.
+The migration is idempotent and adds tenant columns, per-tenant path/KV uniqueness, forced RLS,
+and least-privilege grants.
+
+`CLAW_MCP_TOKEN` enables bearer-token authentication on `/mcp`; `CLAW_MCP_TENANT` assigns that
+token's tenant. Non-default tenants have separate workspaces under `data/tenants/`.
+
+Run the optional cross-tenant matrix against an isolated, migrated database:
+
+```bash
+CLAW_TEST_DB_URL=postgresql://claw_app:claw@localhost:5436/claw   python -m pytest -q tests/test_tenancy.py
+```
 
 ### Ports
 
@@ -148,6 +171,8 @@ tar czf data.tgz data/                  # workspace (uploads/outputs)
 * `run_shell`: destructive-command denylist, scrubbed environment, timeout, approval required.
 * Memory is written **only** by the `remember` tool; the system prompt forbids storing secrets;
   every entry is deletable from the UI or `/memory`.
+* Tenant data is protected by forced Postgres RLS through the non-superuser `claw_app` role;
+  the tenant is set at connection startup and is never accepted as a tool argument.
 * No authentication on the API — it binds `0.0.0.0`, so set `CLAW_HOST=127.0.0.1` (or firewall
   8787) before exposing it beyond localhost.
 * No outbound network calls: model, embeddings, database and storage are all local.

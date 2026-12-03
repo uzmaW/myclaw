@@ -99,7 +99,10 @@ async def status() -> dict[str, Any]:
 @app.get("/api/sessions")
 async def api_sessions() -> list[dict[str, Any]]:
     rows = sessions.list_sessions()
-    return [{**r, "updated_at": str(r["updated_at"]), "created_at": str(r["created_at"])} for r in rows]
+    return [
+        {**r, "updated_at": str(r["updated_at"]), "created_at": str(r["created_at"])}
+        for r in rows
+    ]
 
 
 @app.post("/api/sessions")
@@ -147,13 +150,20 @@ async def api_chat(body: ChatRequest, request: Request) -> StreamingResponse:
         future: asyncio.Future = loop.create_future()
         APPROVALS[approval_id] = future
         try:
-            return bool(await asyncio.wait_for(future, timeout=settings.approval_timeout))
+            return bool(
+                await asyncio.wait_for(future, timeout=settings.approval_timeout)
+            )
         except (asyncio.TimeoutError, TimeoutError):
             return False
         finally:
             APPROVALS.pop(approval_id, None)
 
-    ctx = ToolContext(settings=settings, auto_approve=body.auto_approve, on_event=emit, approver=approver)
+    ctx = ToolContext(
+        settings=settings,
+        auto_approve=body.auto_approve,
+        on_event=emit,
+        approver=approver,
+    )
     agent = Agent(ctx=ctx, on_event=emit, auto_approve=body.auto_approve)
 
     async def runner() -> None:
@@ -190,7 +200,9 @@ async def api_approval(approval_id: str, body: ApprovalIn) -> dict[str, Any]:
 
 
 @app.post("/api/upload")
-async def api_upload(files: list[UploadFile] = File(...), ingest: bool = True) -> dict[str, Any]:
+async def api_upload(
+    files: list[UploadFile] = File(...), ingest: bool = True
+) -> dict[str, Any]:
     ensure_dirs()
     saved: list[dict[str, Any]] = []
     for f in files:
@@ -221,12 +233,17 @@ async def api_files() -> list[dict[str, Any]]:
             size = path.stat().st_size
         except OSError:
             continue
+        relative = path.relative_to(settings.workspace)
+        if relative.parts and relative.parts[0] == "tenants":
+            continue
         out.append(
             {
-                "path": str(path.relative_to(settings.workspace)),
+                "path": str(relative),
                 "size": size,
                 "suffix": path.suffix.lower(),
-                "ingested": bool(query_one("SELECT id FROM documents WHERE path = %s", (str(path),))),
+                "ingested": bool(
+                    query_one("SELECT id FROM documents WHERE path = %s", (str(path),))
+                ),
             }
         )
     return out[:300]
@@ -279,7 +296,12 @@ async def api_skills() -> list[dict[str, Any]]:
     from ..core.skills import load_skills
 
     return [
-        {"name": s.name, "description": s.description, "triggers": s.triggers, "always": s.always}
+        {
+            "name": s.name,
+            "description": s.description,
+            "triggers": s.triggers,
+            "always": s.always,
+        }
         for s in load_skills()
     ]
 
@@ -287,7 +309,12 @@ async def api_skills() -> list[dict[str, Any]]:
 @app.get("/api/tools")
 async def api_tools() -> list[dict[str, Any]]:
     return [
-        {"name": t.name, "description": t.description, "risk": t.risk, "parameters": t.parameters}
+        {
+            "name": t.name,
+            "description": t.description,
+            "risk": t.risk,
+            "parameters": t.parameters,
+        }
         for t in get_tools()
     ]
 

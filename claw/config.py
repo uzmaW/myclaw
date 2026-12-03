@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     smtp_timeout: float = 30.0
 
     # database
-    db_url: str = "postgresql://claw:claw@localhost:5436/claw"
+    db_url: str = "postgresql://claw_app:claw@localhost:5436/claw"
     embed_dim: int = 384
     db_statement_timeout_ms: int = 5000
 

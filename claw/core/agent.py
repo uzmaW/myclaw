@@ -10,10 +10,16 @@ from typing import Any, AsyncIterator, Awaitable, Callable
 
 from ..config import ensure_dirs, get_settings
 from ..core import session as sessions
-from ..core.memory import file_inventory, memory_block, outputs_listing, recall_memories_async
+from ..core.memory import (
+    file_inventory,
+    memory_block,
+    outputs_listing,
+    recall_memories_async,
+)
 from ..core.skills import render_skills, select_skills
 from ..db import execute
 from ..llm import LLMClient, ToolCall
+from ..tenancy import tenant_scope
 from ..tools.base import ToolContext, call_tool, load_all_tools, tool_schemas
 
 APPROVER = Callable[[str, dict[str, Any]], Awaitable[bool]]
@@ -74,7 +80,9 @@ class Agent:
                 settings=settings,
                 approver=approver,
                 on_event=on_event,
-                auto_approve=settings.auto_approve if auto_approve is None else auto_approve,
+                auto_approve=settings.auto_approve
+                if auto_approve is None
+                else auto_approve,
             )
         else:
             ctx.approver = approver or ctx.approver
@@ -95,15 +103,17 @@ class Agent:
         try:
             return await recall_memories_async(text, top_k=4)
         except Exception as exc:  # noqa: BLE001 - memory failures must not kill the turn
-            await self._emit({"type": "diagnostic", "message": f"memory recall failed: {exc}"})
+            await self._emit(
+                {"type": "diagnostic", "message": f"memory recall failed: {exc}"}
+            )
             return []
 
     def _system_prompt(self, memories_text: str, skills: list) -> str:
         prompt = SYSTEM_TEMPLATE.format(
-            workspace=self.settings.workspace,
+            workspace=self.ctx.workspace,
             date=datetime.now().strftime("%A, %d %B %Y"),
-            files=file_inventory(),
-            outputs=outputs_listing() or "(none)",
+            files=file_inventory(workspace=self.ctx.workspace),
+            outputs=outputs_listing(workspace=self.ctx.workspace) or "(none)",
             memories=memories_text or "(empty)",
             skills=render_skills(skills) or "- (none)",
         )
@@ -112,6 +122,19 @@ class Agent:
         return prompt
 
     async def run(
+        self,
+        user_text: str,
+        session_id: int | None = None,
+        tools: list[str] | None = None,
+    ) -> AsyncIterator[dict[str, Any]]:
+        # Every DB/file operation in the agent inherits the caller's tenant,
+        # including sub-agent runs and approval/tool-event writes.
+        with tenant_scope(self.ctx.tenant_id):
+            self.ctx.ensure_dirs()
+            async for event in self._run(user_text, session_id=session_id, tools=tools):
+                yield event
+
+    async def _run(
         self,
         user_text: str,
         session_id: int | None = None,
@@ -128,7 +151,10 @@ class Agent:
 
         sessions.save_message(session_id, "user", content=user_text)
         sessions.touch_session(
-            session_id, title=user_text[:80] if sessions.get_session(session_id)["title"] == "New session" else None
+            session_id,
+            title=user_text[:80]
+            if sessions.get_session(session_id)["title"] == "New session"
+            else None,
         )
 
         memories = await self._recall(user_text)
@@ -142,7 +168,11 @@ class Agent:
                 "session_id": session_id,
                 "run_id": run_id,
                 "memories": [
-                    {"id": m["id"], "content": m["content"], "score": float(m.get("score") or 0)}
+                    {
+                        "id": m["id"],
+                        "content": m["content"],
+                        "score": float(m.get("score") or 0),
+                    }
                     for m in memories
                 ],
                 "skills": [s.name for s in skills],
@@ -150,7 +180,9 @@ class Agent:
         )
 
         messages: list[dict[str, Any]] = [{"role": "system", "content": system}]
-        messages += sessions.history_for(session_id, limit=self.settings.history_messages)
+        messages += sessions.history_for(
+            session_id, limit=self.settings.history_messages
+        )
 
         schemas = tool_schemas(tools)
         final_text = ""
@@ -162,10 +194,16 @@ class Agent:
                 await self._emit({"type": "token", "text": piece, "step": step})
 
             try:
-                completion = await self.llm.chat(messages, tools=schemas, on_token=on_token)
+                completion = await self.llm.chat(
+                    messages, tools=schemas, on_token=on_token
+                )
             except Exception as exc:  # noqa: BLE001
                 await self._emit({"type": "error", "message": f"model error: {exc}"})
-                yield {"type": "error", "message": f"model error: {exc}", "session_id": session_id}
+                yield {
+                    "type": "error",
+                    "message": f"model error: {exc}",
+                    "session_id": session_id,
+                }
                 return
 
             assistant_text = completion.content.strip()
@@ -182,8 +220,20 @@ class Agent:
                         "usage": completion.usage,
                     }
                 )
-                await self._emit({"type": "done", "session_id": session_id, "text": assistant_text, "steps": step})
-                yield {"type": "done", "session_id": session_id, "text": assistant_text, "steps": step}
+                await self._emit(
+                    {
+                        "type": "done",
+                        "session_id": session_id,
+                        "text": assistant_text,
+                        "steps": step,
+                    }
+                )
+                yield {
+                    "type": "done",
+                    "session_id": session_id,
+                    "text": assistant_text,
+                    "steps": step,
+                }
                 return
 
             # model wants to use tools
@@ -212,12 +262,26 @@ class Agent:
             for call in tool_calls:
                 args = call.args
                 await self._emit(
-                    {"type": "tool_start", "tool": call.name, "arguments": _trim(args), "step": step, "run_id": run_id}
+                    {
+                        "type": "tool_start",
+                        "tool": call.name,
+                        "arguments": _trim(args),
+                        "step": step,
+                        "run_id": run_id,
+                    }
                 )
                 started = time.perf_counter()
                 result = await call_tool(call.name, args, self.ctx)
                 duration = int((time.perf_counter() - started) * 1000)
-                _log_tool_event(session_id, run_id, call.name, args, result.output, result.ok, duration)
+                _log_tool_event(
+                    session_id,
+                    run_id,
+                    call.name,
+                    args,
+                    result.output,
+                    result.ok,
+                    duration,
+                )
 
                 await self._emit(
                     {
@@ -246,21 +310,37 @@ class Agent:
                     }
                 )
 
-        note = (
-            f"[stopped after {self.settings.max_steps} tool steps — give the user a summary of what was found]"
-        )
+        note = f"[stopped after {self.settings.max_steps} tool steps — give the user a summary of what was found]"
         messages.append({"role": "user", "content": note})
         try:
             completion = await self.llm.chat(messages, tools=None)
             final_text = completion.content.strip()
         except Exception as exc:  # noqa: BLE001
-            final_text = f"(step budget exhausted and the model could not summarize: {exc})"
+            final_text = (
+                f"(step budget exhausted and the model could not summarize: {exc})"
+            )
         sessions.save_message(session_id, "assistant", content=final_text)
-        await self._emit({"type": "assistant", "text": final_text, "step": self.settings.max_steps + 1})
         await self._emit(
-            {"type": "done", "session_id": session_id, "text": final_text, "steps": self.settings.max_steps}
+            {
+                "type": "assistant",
+                "text": final_text,
+                "step": self.settings.max_steps + 1,
+            }
         )
-        yield {"type": "done", "session_id": session_id, "text": final_text, "steps": self.settings.max_steps}
+        await self._emit(
+            {
+                "type": "done",
+                "session_id": session_id,
+                "text": final_text,
+                "steps": self.settings.max_steps,
+            }
+        )
+        yield {
+            "type": "done",
+            "session_id": session_id,
+            "text": final_text,
+            "steps": self.settings.max_steps,
+        }
 
 
 def _openai_tool_call(call: ToolCall) -> dict[str, Any]:

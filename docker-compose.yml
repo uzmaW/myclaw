@@ -84,7 +84,9 @@ services:
     environment:
       CLAW_LLM_BASE_URL: http://llm:8080/v1
       CLAW_EMBED_BASE_URL: http://llm-embed:8080/v1
-      CLAW_DB_URL: postgresql://claw:claw@db:5432/claw
+      CLAW_DB_URL: postgresql://claw_app:claw@db:5432/claw
+      CLAW_MCP_TOKEN: ${CLAW_MCP_TOKEN:-}
+      CLAW_MCP_TENANT: ${CLAW_MCP_TENANT:-default}
       CLAW_MODEL: ${CLAW_MODEL:-Jan-v3.5-4B-Q4_K_XL}
       CLAW_WORKSPACE: /workspace/data
       CLAW_AUTO_APPROVE: ${CLAW_AUTO_APPROVE:-0}

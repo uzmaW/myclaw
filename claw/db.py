@@ -12,6 +12,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from .config import get_settings
+from .tenancy import current_tenant, normalize_tenant
 
 __all__ = [
     "Jsonb",
@@ -31,8 +32,14 @@ def vec(values: list[float] | tuple) -> list[float]:
 
 
 def connect():
+    # Set the GUC at connection startup, before any transaction begins. This is
+    # what the forced RLS policies and tenant_id column defaults consult.
+    tenant = normalize_tenant(current_tenant())
     return psycopg.connect(
-        get_settings().db_url, row_factory=dict_row, autocommit=False
+        get_settings().db_url,
+        row_factory=dict_row,
+        autocommit=False,
+        options=f"-c app.tenant_id={tenant}",
     )
 
 
@@ -81,7 +88,7 @@ def read_query(
         with conn.cursor() as cur:
             cur.execute("SET TRANSACTION READ ONLY")
             cur.execute(
-                "SET LOCAL statement_timeout = %s",
+                "SELECT set_config('statement_timeout', %s, true)",
                 (f"{max(1, settings.db_statement_timeout_ms)}ms",),
             )
             cur.execute(sql_str, params or ())

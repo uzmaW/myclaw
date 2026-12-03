@@ -62,7 +62,9 @@ async def delegate(
             ok=False,
         )
     if not (task or "").strip():
-        return ToolResult("Bad arguments for delegate: 'task' must not be empty.", ok=False)
+        return ToolResult(
+            "Bad arguments for delegate: 'task' must not be empty.", ok=False
+        )
 
     brief = task.strip()
     if dataset:
@@ -81,6 +83,7 @@ async def delegate(
     sub_ctx = ToolContext(
         settings=settings,
         session_id=None,
+        tenant_id=ctx.tenant_id,
         auto_approve=ctx.auto_approve,
         approver=ctx.approver,
         on_event=None,
