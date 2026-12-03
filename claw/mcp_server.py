@@ -54,6 +54,37 @@ DESTRUCTIVE_TOOLS = {
 
 OPEN_WORLD_TOOLS = {"send_email"}
 
+TOOL_OUTPUT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "ok": {"type": "boolean", "description": "Whether the tool completed successfully."},
+        "output": {"type": "string", "description": "Human-readable tool output."},
+        "data": {
+            "type": "object",
+            "description": "Optional structured details for clients and UIs.",
+            "additionalProperties": True,
+        },
+    },
+    "required": ["ok", "output"],
+    "additionalProperties": True,
+}
+
+AGENT_OUTPUT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "ok": {"type": "boolean", "description": "Whether the agent completed successfully."},
+        "text": {"type": "string", "description": "The agent's final answer."},
+        "session_id": {
+            "type": ["integer", "null"],
+            "description": "The Claw session used for this run.",
+        },
+        "steps": {"type": "integer", "description": "Number of agent steps completed."},
+        "error": {"type": "string", "description": "Error text when ok is false."},
+    },
+    "required": ["ok"],
+    "additionalProperties": True,
+}
+
 
 def _jsonable(value: Any) -> Any:
     return json.loads(json.dumps(value, default=str))
@@ -122,6 +153,7 @@ def create_mcp(settings: Settings | None = None) -> FastMCP:
                 name=entry.name,
                 description=entry.description,
                 parameters=entry.parameters,
+                output_schema=TOOL_OUTPUT_SCHEMA,
                 annotations=_tool_annotations(entry),
                 fn=tool_handler(entry),
             )
@@ -196,6 +228,7 @@ def create_mcp(settings: Settings | None = None) -> FastMCP:
                 },
                 "required": ["message"],
             },
+            output_schema=AGENT_OUTPUT_SCHEMA,
             annotations=ToolAnnotations(
                 title="Ask Claw",
                 readOnlyHint=False,

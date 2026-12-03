@@ -34,6 +34,17 @@ same names and schemas as `/api/tools`, plus `ask_claw`, which runs the full age
 Privileged tools request approval through MCP elicitation; clients that cannot elicit
 can use `ask_claw` with `auto_approve` when the user has authorised it.
 
+Tool results are designed for both models and UIs:
+
+- `content` carries the human-readable output.
+- `structuredContent` is `{ok, output, data?}` for direct tools and
+  `{ok, text, session_id?, steps?, error?}` for `ask_claw`.
+- Every tool declares an `outputSchema` matching its structured result, so clients can
+  validate responses and render typed results.
+- Annotations mark read-only, destructive, idempotent, and open-world tools; see
+  `READ_ONLY_TOOLS`, `DESTRUCTIVE_TOOLS`, and `OPEN_WORLD_TOOLS` in
+  `claw/mcp_server.py`.
+
 ## `POST /api/chat`
 
 ```jsonc

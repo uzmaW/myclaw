@@ -8,7 +8,7 @@ from pathlib import Path
 from fastmcp import Client
 
 from claw.config import Settings
-from claw.mcp_server import create_mcp
+from claw.mcp_server import AGENT_OUTPUT_SCHEMA, TOOL_OUTPUT_SCHEMA, create_mcp
 from claw.tools.base import get_tools
 
 
@@ -28,10 +28,12 @@ def test_mcp_exposes_registry_tools_and_agent(tmp_path: Path):
             by_name = {tool.name: tool for tool in tools}
             for entry in get_tools():
                 assert by_name[entry.name].inputSchema == entry.parameters
+                assert by_name[entry.name].outputSchema == TOOL_OUTPUT_SCHEMA
 
             agent = by_name["ask_claw"]
             assert agent.inputSchema["required"] == ["message"]
             assert agent.inputSchema["properties"]["auto_approve"]["default"] is False
+            assert agent.outputSchema == AGENT_OUTPUT_SCHEMA
 
     asyncio.run(main())
 
@@ -137,6 +139,7 @@ def test_ask_claw_returns_agent_answer(tmp_path: Path, monkeypatch):
             assert result.is_error is False
             assert result.content[0].text == "echo: hello"
             assert result.structured_content["ok"] is True
+            assert result.structured_content["text"] == "echo: hello"
             assert result.structured_content["session_id"] == 7
 
     asyncio.run(main())
