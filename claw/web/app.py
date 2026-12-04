@@ -327,7 +327,7 @@ async def api_tools() -> list[dict[str, Any]]:
 
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
-app.mount("/mcp", mcp_app)
+app.mount("/", mcp_app)
 
 
 def main() -> None:

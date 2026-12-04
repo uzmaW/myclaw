@@ -1,0 +1,6 @@
+# Copy to .dev.vars and replace with a random secret (`npx auth secret`).
+BETTER_AUTH_SECRET=replace-with-a-long-random-secret
+# Local MCP resource identifier; production defaults to this Worker's /mcp URL.
+MCP_RESOURCE_URL=http://localhost:8787/mcp
+# CIMD is preferred. DCR remains an explicit compatibility fallback.
+ENABLE_DCR=true

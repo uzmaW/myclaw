@@ -68,8 +68,44 @@ The local development password is `claw`; change it and `CLAW_DB_URL` for any sh
 The migration is idempotent and adds tenant columns, per-tenant path/KV uniqueness, forced RLS,
 and least-privilege grants.
 
-`CLAW_MCP_TOKEN` enables bearer-token authentication on `/mcp`; `CLAW_MCP_TENANT` assigns that
-token's tenant. Non-default tenants have separate workspaces under `data/tenants/`.
+### MCP OAuth
+
+The auth Worker lives in the repository root (`src/`, `migrations/`, `wrangler.jsonc`).
+It is deployed as `claw-auth` and uses the D1 database `stockroom-auth`.
+
+```bash
+npx wrangler secret put BETTER_AUTH_SECRET
+npx wrangler deploy
+npx wrangler d1 migrations apply AUTH_DB --remote
+npx wrangler deploy --var MCP_RESOURCE_URL:https://<claw-public-host>/mcp
+```
+
+The first deploy provisions the `stockroom-auth` D1 database. Apply migrations
+after provisioning; for later schema changes, run the migration before deploying.
+
+For local development:
+
+```bash
+npx wrangler dev --port 8799 --var MCP_RESOURCE_URL:http://localhost:8787/mcp
+```
+
+Then configure the Python MCP resource server:
+
+```bash
+CLAW_MCP_AUTH_ISSUER=http://localhost:8799/api/auth
+CLAW_MCP_IDENTITY_URL=http://localhost:8799/identity
+CLAW_MCP_PUBLIC_URL=http://localhost:8787
+```
+
+Production uses the same variables with the deployed Worker issuer and public
+Claw URL. The Worker re-checks membership and role on every `/identity` call, and
+the bearer token is not passed through to tools. CIMD is preferred; DCR remains
+available as a compatibility fallback. SSO schema is installed but providers are
+disabled until an IdP is configured.
+
+`CLAW_MCP_TOKEN` remains available only as a local static-token fallback;
+`CLAW_MCP_TENANT` assigns that token's tenant. Non-default tenants have separate
+workspaces under `data/tenants/`.
 
 Run the optional cross-tenant matrix against an isolated, migrated database:
 

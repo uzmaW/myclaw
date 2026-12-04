@@ -24,6 +24,8 @@ class ToolContext:
     session_id: int | None = None
     run_id: str = ""
     tenant_id: str = "default"
+    user_id: str = ""
+    role: str = ""
     auto_approve: bool = False
     approver: Callable[[str, str, dict[str, Any]], Awaitable[bool]] | None = None
     on_event: Callable[[dict[str, Any]], Awaitable[None]] | None = None

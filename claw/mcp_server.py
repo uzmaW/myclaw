@@ -10,15 +10,17 @@ from typing import Any
 from fastmcp import FastMCP
 from fastmcp.apps import AppConfig, UI_MIME_TYPE, app_config_to_meta_dict
 from fastmcp.resources import ResourceContent, ResourceResult
-from fastmcp.server.auth import StaticTokenVerifier
+from fastmcp.server.auth import RemoteAuthProvider, StaticTokenVerifier
 from fastmcp.server.dependencies import get_access_token, get_context
 from fastmcp.tools import FunctionTool, ToolResult
 from mcp.types import ToolAnnotations
+from pydantic import AnyHttpUrl
 
 from .config import Settings, ensure_dirs, get_settings
 from .core import session as sessions
 from .core.agent import Agent
 from .core.skills import load_skills
+from .mcp_auth import RemoteIdentityVerifier
 from .mcp_ui import render_app_html
 from .tenancy import normalize_tenant, tenant_scope, tenant_workspace
 from .tools.base import Tool, ToolContext, call_tool, get_tools
@@ -119,29 +121,74 @@ def _jsonable(value: Any) -> Any:
     return json.loads(json.dumps(value, default=str))
 
 
-def _auth_provider(settings: Settings) -> StaticTokenVerifier | None:
-    if not settings.mcp_token:
-        return None
-    return StaticTokenVerifier(
-        {
-            settings.mcp_token: {
-                "client_id": "claw-mcp",
-                "scopes": ["claw"],
-                "tenant": settings.mcp_tenant,
+def _identity_url(settings: Settings) -> str:
+    if settings.mcp_identity_url:
+        return settings.mcp_identity_url
+    issuer = settings.mcp_auth_issuer.rstrip("/")
+    if issuer.endswith("/api/auth"):
+        issuer = issuer[: -len("/api/auth")]
+    return f"{issuer}/identity"
+
+
+def _public_url(settings: Settings) -> str:
+    return (settings.mcp_public_url or f"http://localhost:{settings.port}").rstrip("/")
+
+
+def _auth_provider(
+    settings: Settings,
+) -> RemoteAuthProvider | StaticTokenVerifier | None:
+    if settings.mcp_auth_issuer:
+        scopes = [settings.mcp_required_scope] if settings.mcp_required_scope else []
+        verifier = RemoteIdentityVerifier(
+            _identity_url(settings),
+            required_scope=settings.mcp_required_scope,
+            timeout=settings.mcp_auth_timeout,
+        )
+        return RemoteAuthProvider(
+            token_verifier=verifier,
+            authorization_servers=[AnyHttpUrl(settings.mcp_auth_issuer)],
+            base_url=AnyHttpUrl(_public_url(settings)),
+            resource_base_url=AnyHttpUrl(_public_url(settings)),
+            scopes_supported=scopes,
+            required_scopes=scopes,
+            resource_name="Claw MCP",
+        )
+    if settings.mcp_token:
+        return StaticTokenVerifier(
+            {
+                settings.mcp_token: {
+                    "client_id": "claw-mcp",
+                    "scopes": ["claw"],
+                    "tenant": settings.mcp_tenant,
+                    "user_id": "local",
+                    "role": "owner",
+                }
             }
-        }
-    )
+        )
+    return None
 
 
-def _tenant_from_token() -> str:
+def _claims_from_token() -> dict[str, Any]:
     try:
         token = get_access_token()
     except Exception:  # noqa: BLE001 - stdio/in-memory transports may have no request
-        return "default"
+        return {}
     if token is None:
-        return "default"
-    claims = token.claims or {}
-    return normalize_tenant(str(claims.get("tenant") or "default"))
+        return {}
+    return dict(token.claims or {})
+
+
+def _tool_identity() -> dict[str, str]:
+    claims = _claims_from_token()
+    return {
+        "tenant": normalize_tenant(str(claims.get("tenant") or "default")),
+        "user_id": str(claims.get("user_id") or claims.get("sub") or ""),
+        "role": str(claims.get("role") or ""),
+    }
+
+
+def _tenant_from_token() -> str:
+    return _tool_identity()["tenant"]
 
 
 def _tool_annotations(entry: Tool) -> ToolAnnotations:
@@ -193,10 +240,13 @@ def create_mcp(settings: Settings | None = None) -> FastMCP:
     def tool_handler(entry: Tool):
         async def handler(**arguments: Any) -> ToolResult:
             ensure_dirs(server_settings)
+            identity = _tool_identity()
             ctx = ToolContext(
                 settings=server_settings,
                 approver=_approve,
-                tenant_id=_tenant_from_token(),
+                tenant_id=identity["tenant"],
+                user_id=identity["user_id"],
+                role=identity["role"],
                 auto_approve=False,
             )
             return _mcp_result(await call_tool(entry.name, arguments, ctx))
@@ -221,10 +271,13 @@ def create_mcp(settings: Settings | None = None) -> FastMCP:
         auto_approve: bool = False,
     ) -> ToolResult:
         ensure_dirs(server_settings)
+        identity = _tool_identity()
         ctx = ToolContext(
             settings=server_settings,
             approver=_approve,
-            tenant_id=_tenant_from_token(),
+            tenant_id=identity["tenant"],
+            user_id=identity["user_id"],
+            role=identity["role"],
             auto_approve=auto_approve,
         )
         agent = Agent(ctx=ctx, auto_approve=auto_approve)
@@ -265,8 +318,11 @@ def create_mcp(settings: Settings | None = None) -> FastMCP:
             "authenticated": token is not None,
             "client_id": token.client_id if token else None,
             "subject": token.subject if token else None,
+            "user_id": claims.get("user_id") or claims.get("sub"),
+            "role": claims.get("role"),
             "scopes": token.scopes if token else [],
             "tenant": claims.get("tenant") or "default",
+            "organization_id": claims.get("organization_id") or claims.get("tenant"),
         }
         return ToolResult(
             content=json.dumps(payload, indent=2),
@@ -574,4 +630,4 @@ def _register_prompts(server: FastMCP) -> None:
 
 
 mcp = create_mcp()
-mcp_app = mcp.http_app(path="/")
+mcp_app = mcp.http_app(path="/mcp")

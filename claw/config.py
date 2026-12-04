@@ -60,9 +60,14 @@ class Settings(BaseSettings):
     rag_top_k: int = 6
     rag_min_score: float = 0.25
 
-    # MCP access — leave the token empty for local-only, unauthenticated use
+    # MCP access — leave the token and auth issuer empty for local-only use
     mcp_token: str = ""
     mcp_tenant: str = "default"
+    mcp_auth_issuer: str = ""
+    mcp_identity_url: str = ""
+    mcp_public_url: str = ""
+    mcp_required_scope: str = "mcp:tools"
+    mcp_auth_timeout: float = 5.0
 
     # runtime
     workspace: Path = Path("/workspace/data")

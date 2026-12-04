@@ -31,12 +31,32 @@ streams **NDJSON**.
 ## MCP server
 
 `/mcp` is a Streamable HTTP MCP endpoint. By default it is unauthenticated for local use.
-Set `CLAW_MCP_TOKEN` to require `Authorization: Bearer <token>`; set `CLAW_MCP_TENANT`
-to attach a tenant to that token. The token's identity is available through the
-`claw_identity` tool. Tenant data is isolated by forced Postgres RLS and by separate
+For remote MCP clients, configure OAuth against the Cloudflare auth Worker:
+
+```bash
+CLAW_MCP_AUTH_ISSUER=https://claw-auth.meenathemes.workers.dev/api/auth
+CLAW_MCP_IDENTITY_URL=https://claw-auth.meenathemes.workers.dev/identity
+CLAW_MCP_PUBLIC_URL=https://claw.example.com
+CLAW_MCP_REQUIRED_SCOPE=mcp:tools
+```
+
+`/mcp` then serves RFC 9728 protected-resource metadata at
+`/.well-known/oauth-protected-resource/mcp` and advertises the Worker as its
+authorization server. Tokens are verified by the Worker’s `/identity` endpoint;
+the returned user, company, role, client, scopes, and expiry become the caller’s
+trusted MCP identity. The raw bearer token is never forwarded to Claw tools or
+upstream services. Membership and role are re-checked by the Worker on every call.
+
+The Worker must issue tokens for the public Claw resource. Set its
+`MCP_RESOURCE_URL` to the same public URL as `CLAW_MCP_PUBLIC_URL` plus `/mcp`.
+Clients can use CIMD (preferred) or DCR; the Worker also supports SSO once an IdP
+is configured. Set `CLAW_MCP_TOKEN`/`CLAW_MCP_TENANT` only for the local static-token
+fallback. The token’s identity is available through the `claw_identity` tool.
+
+Tenant data is isolated by forced Postgres RLS and by separate
 `data/tenants/<tenant>/` workspaces; existing data belongs to `default`.
-It exposes every registered tool with the same names and schemas as `/api/tools`, plus
-`ask_claw`, which runs the full agent loop.
+The endpoint exposes every registered tool with the same names and schemas as
+`/api/tools`, plus `ask_claw`, which runs the full agent loop.
 
 ### MCP Apps UI
 

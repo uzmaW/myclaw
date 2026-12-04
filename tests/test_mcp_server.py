@@ -5,9 +5,12 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 
+import httpx
 from fastmcp import Client
+from fastmcp.server.auth import RemoteAuthProvider
 
 from claw.config import Settings
+from claw.mcp_auth import RemoteIdentityVerifier
 from claw.mcp_server import (
     AGENT_OUTPUT_SCHEMA,
     APP_RESOURCE_URI,
@@ -121,6 +124,116 @@ def test_mcp_static_token_auth_assigns_tenant(tmp_path: Path):
         assert await server.auth.verify_token("wrong") is None
 
     asyncio.run(main())
+
+
+def test_remote_identity_verifier_maps_worker_claims():
+    async def handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers["authorization"] == "Bearer good-token"
+        return httpx.Response(
+            200,
+            json={
+                "user_id": "user-1",
+                "tenant": "org-1",
+                "organization_id": "org-1",
+                "role": "admin",
+                "client_id": "claude",
+                "scopes": ["openid", "mcp:tools"],
+                "expires_at": 4_000_000_000,
+            },
+        )
+
+    verifier = RemoteIdentityVerifier(
+        "https://auth.example/identity",
+        transport=httpx.MockTransport(handler),
+    )
+    token = asyncio.run(verifier.verify_token("good-token"))
+    assert token is not None
+    assert token.subject == "user-1"
+    assert token.client_id == "claude"
+    assert token.scopes == ["openid", "mcp:tools"]
+    assert token.claims["tenant"] == "org-1"
+    assert token.claims["role"] == "admin"
+
+
+def test_remote_identity_verifier_rejects_bad_identity():
+    async def forbidden(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(403)
+
+    verifier = RemoteIdentityVerifier(
+        "https://auth.example/identity",
+        transport=httpx.MockTransport(forbidden),
+    )
+    assert asyncio.run(verifier.verify_token("bad-token")) is None
+
+    async def missing_scope(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "user_id": "user-1",
+                "tenant": "org-1",
+                "role": "member",
+                "scopes": ["openid"],
+            },
+        )
+
+    verifier = RemoteIdentityVerifier(
+        "https://auth.example/identity",
+        transport=httpx.MockTransport(missing_scope),
+    )
+    assert asyncio.run(verifier.verify_token("good-token")) is None
+
+
+def test_mcp_oauth_configuration_builds_remote_provider(tmp_path: Path):
+    server = create_mcp(
+        Settings(
+            workspace=tmp_path,
+            mcp_auth_issuer="https://auth.example/api/auth",
+            mcp_public_url="https://claw.example",
+        )
+    )
+    assert isinstance(server.auth, RemoteAuthProvider)
+    assert [str(item) for item in server.auth.authorization_servers] == [
+        "https://auth.example/api/auth"
+    ]
+
+
+def test_mcp_oauth_metadata_and_challenge(tmp_path: Path):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    server = create_mcp(
+        Settings(
+            workspace=tmp_path,
+            mcp_auth_issuer="https://auth.example/api/auth",
+            mcp_public_url="https://claw.example",
+        )
+    )
+    mcp_app = server.http_app(path="/mcp")
+    app = FastAPI(lifespan=mcp_app.lifespan)
+    app.mount("/", mcp_app)
+
+    with TestClient(app) as client:
+        metadata = client.get("/.well-known/oauth-protected-resource/mcp")
+        assert metadata.status_code == 200
+        body = metadata.json()
+        assert body["resource"] == "https://claw.example/mcp"
+        assert body["authorization_servers"] == ["https://auth.example/api/auth"]
+
+        challenge = client.post(
+            "/mcp",
+            json={
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2026-07-28",
+                    "capabilities": {},
+                    "clientInfo": {"name": "test", "version": "1"},
+                },
+            },
+        )
+        assert challenge.status_code == 401
+        assert "resource_metadata=" in challenge.headers["www-authenticate"]
 
 
 def test_mcp_identity_is_anonymous_without_auth(tmp_path: Path):

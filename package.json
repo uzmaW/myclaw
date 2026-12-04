@@ -1,0 +1,27 @@
+{
+  "name": "stockroom",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev",
+    "start": "wrangler dev",
+    "cf-typegen": "wrangler types"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "drizzle-kit": "^0.31.11",
+    "typescript": "^5.5.2",
+    "wrangler": "^4.170.0"
+  },
+  "dependencies": {
+    "@better-auth/cimd": "^1.7.29",
+    "@better-auth/drizzle-adapter": "^1.7.29",
+    "@better-auth/mcp": "^1.7.29",
+    "@better-auth/oauth-provider": "^1.7.29",
+    "@better-auth/sso": "^1.7.29",
+    "better-auth": "^1.7.29",
+    "drizzle-orm": "^0.45.4",
+    "zod": "^4.5.4"
+  }
+}
