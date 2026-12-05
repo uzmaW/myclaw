@@ -1,0 +1,43 @@
+name: tests
+
+on:
+  push:
+    branches: [learn-mcp]
+  pull_request:
+
+jobs:
+  stockroom:
+    name: Stockroom typecheck and tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Stockroom dependencies
+        working-directory: services/stockroom
+        run: npm ci
+      - name: Typecheck Stockroom
+        working-directory: services/stockroom
+        run: npm run typecheck
+      - name: Run Stockroom tests
+        working-directory: services/stockroom
+        run: npm test
+
+  claw:
+    name: Claw lint and tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install ruff
+      - name: Lint Python
+        run: ruff check claw tests --select F,E9
+      - name: Run Claw tests
+        run: python -m pytest -q

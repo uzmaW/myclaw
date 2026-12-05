@@ -69,6 +69,11 @@ class Settings(BaseSettings):
     mcp_required_scope: str = "mcp:tools"
     mcp_auth_timeout: float = 5.0
 
+    # Stockroom sales service (standalone Worker). Empty values disable the tools.
+    stockroom_url: str = ""
+    stockroom_internal_key: str = ""
+    stockroom_timeout: float = 10.0
+
     # runtime
     workspace: Path = Path("/workspace/data")
     host: str = "0.0.0.0"

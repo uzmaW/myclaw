@@ -80,6 +80,9 @@ npx wrangler d1 migrations apply AUTH_DB --remote
 npx wrangler deploy --var MCP_RESOURCE_URL:https://<claw-public-host>/mcp
 ```
 
+`MCP_RESOURCE_URL` is applied per deployment; repeat the `--var` flag on every
+production deploy or the Worker falls back to its own `/mcp` resource.
+
 The first deploy provisions the `stockroom-auth` D1 database. Apply migrations
 after provisioning; for later schema changes, run the migration before deploying.
 
@@ -112,6 +115,68 @@ Run the optional cross-tenant matrix against an isolated, migrated database:
 ```bash
 CLAW_TEST_DB_URL=postgresql://claw_app:claw@localhost:5436/claw   python -m pytest -q tests/test_tenancy.py
 ```
+
+## Stockroom sales service
+
+Stockroom is a standalone Cloudflare Worker with its own D1/KV/Queues/Workflow
+resources and its own OAuth audience:
+
+| URL | Purpose |
+|---|---|
+| `https://stockroom-sales.meenathemes.workers.dev` | Stockroom production MCP + internal REST |
+| `https://stockroom-auth.meenathemes.workers.dev` | Stockroom-only Better Auth audience for production |
+| `https://stockroom-auth.meenathemes.workers.dev/identity` | Stockroom bearer identity verification |
+| `https://stockroom-sales-staging.meenathemes.workers.dev` | Stockroom staging MCP + internal REST |
+| `https://stockroom-auth-staging.meenathemes.workers.dev` | Stockroom-only Better Auth audience for staging |
+
+Stockroom’s `/mcp` accepts only tokens issued for
+`https://stockroom-sales.meenathemes.workers.dev/mcp`; Claw tokens issued for the
+separate `claw-auth` resource are rejected by the remote-identity audience check.
+The internal `/api/*` surface is protected by `CLAW_STOCKROOM_INTERNAL_KEY`, and
+Claw’s `stockroom_*` tools call that surface with the caller’s tenant/user/role.
+
+MCP Apps widgets are served from `ui://stockroom/*.html`. The intent-driven
+dashboard tool is `get_dashboard`, and its widget is
+`ui://stockroom/dashboard.html`.
+
+Local Stockroom commands:
+
+```bash
+cd services/stockroom
+npm run typecheck
+npm test
+npm run db:migrate:local
+npm run dev
+npm run db:migrate:remote
+npm run deploy
+```
+
+Remote redeploy scripts from repo root:
+
+```bash
+npm run deploy:stockroom                 # production Worker
+npm run deploy:stockroom-staging         # staging Worker
+npm run deploy:stockroom-auth            # production auth resource
+npm run deploy:stockroom-auth-staging    # staging auth resource
+```
+
+Remote rollback:
+
+```bash
+npm run rollback:stockroom               # production Worker
+npm --prefix services/stockroom exec -- wrangler rollback <version-id> --name stockroom-sales --yes
+
+npm run rollback:stockroom-staging       # staging Worker
+npm --prefix services/stockroom exec -- wrangler rollback <version-id> --name stockroom-sales-staging --yes
+```
+
+CI runs Stockroom typecheck/tests and Claw lint/tests in `.github/workflows/tests.yml`.
+`deploy-stockroom.yml` and `rollback-stockroom.yml` are manual GitHub workflows that
+require `secrets.CLOUDFLARE_API_TOKEN` and `secrets.CLOUDFLARE_ACCOUNT_ID`.
+
+`services/stockroom/.env` holds production and staging Stockroom URLs/keys for local
+smoke testing; root `.env` carries the production values so `docker compose` injects
+them into Claw.
 
 ### Ports
 

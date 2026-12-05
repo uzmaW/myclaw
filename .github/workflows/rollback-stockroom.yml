@@ -1,0 +1,42 @@
+name: rollback-stockroom
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment
+        required: true
+        default: staging
+        type: choice
+        options:
+          - staging
+          - production
+      versionId:
+        description: Worker Version ID to roll back to
+        required: true
+
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    environment: ${{ github.event.inputs.environment }}
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Stockroom dependencies
+        working-directory: services/stockroom
+        run: npm ci
+
+      - name: Roll back staging
+        if: ${{ github.event.inputs.environment == 'staging' }}
+        working-directory: services/stockroom
+        run: npx wrangler rollback "${{ github.event.inputs.versionId }}" --name stockroom-sales-staging --yes
+
+      - name: Roll back production
+        if: ${{ github.event.inputs.environment == 'production' }}
+        working-directory: services/stockroom
+        run: npx wrangler rollback "${{ github.event.inputs.versionId }}" --name stockroom-sales --yes

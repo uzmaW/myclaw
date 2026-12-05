@@ -114,6 +114,10 @@ def test_mcp_static_token_auth_assigns_tenant(tmp_path: Path):
             workspace=tmp_path,
             mcp_token="test-secret",
             mcp_tenant="acme",
+            mcp_auth_issuer="",
+            mcp_identity_url="",
+            mcp_public_url="",
+            _env_file=None,
         )
     )
 

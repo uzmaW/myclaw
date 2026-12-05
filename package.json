@@ -6,7 +6,15 @@
     "deploy": "wrangler deploy",
     "dev": "wrangler dev",
     "start": "wrangler dev",
-    "cf-typegen": "wrangler types"
+    "cf-typegen": "wrangler types",
+    "deploy:stockroom-auth": "wrangler deploy --name stockroom-auth --var \"MCP_RESOURCE_URL:https://stockroom-sales.meenathemes.workers.dev/mcp\"",
+    "deploy:stockroom-auth-staging": "wrangler deploy --name stockroom-auth-staging --var \"MCP_RESOURCE_URL:https://stockroom-sales-staging.meenathemes.workers.dev/mcp\"",
+    "deploy:stockroom": "npm --prefix services/stockroom run deploy",
+    "deploy:stockroom-staging": "npm --prefix services/stockroom run deploy:staging",
+    "rollback:stockroom": "wrangler rollback --name stockroom-sales",
+    "rollback:stockroom-staging": "wrangler rollback --name stockroom-sales-staging",
+    "logs:stockroom": "wrangler tail stockroom-sales",
+    "logs:stockroom-staging": "wrangler tail stockroom-sales-staging"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

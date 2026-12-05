@@ -237,7 +237,8 @@ export default {
 		if (path === "/identity" && request.method === "GET") {
 			return protectedHandler(auth, resource, async (_request, claims) => {
 				try {
-					return Response.json(await resolveIdentity(env, claims));
+					const identity = await resolveIdentity(env, claims);
+					return Response.json({ ...identity, audience: resource });
 				} catch (error) {
 					return errorResponse(error);
 				}

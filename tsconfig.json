@@ -40,5 +40,7 @@
 			"./worker-configuration.d.ts",
 			"node"
 		]
-	}
+	},
+	"include": ["src/**/*.ts"],
+	"exclude": ["node_modules", "services", "tmp"]
 }

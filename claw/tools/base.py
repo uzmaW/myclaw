@@ -267,6 +267,7 @@ def load_all_tools() -> None:
         pdf,
         rag,
         sessions,
+        stockroom,
         subagent,
     )
 
