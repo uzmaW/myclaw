@@ -26,10 +26,14 @@ from .auth_routes import router as auth_router
 from .billing_routes import router as billing_router
 from .admin_routes import router as admin_router
 from .auth_middleware import AuthMiddleware, require_auth, get_tenant_id_from_request
+from ..monitoring import init_sentry, get_metrics, get_health_check
 
 settings = ensure_dirs()
 app = FastAPI(title="Claw", version="0.1.0", lifespan=mcp_app.lifespan)
 load_all_tools()
+
+# Initialize monitoring
+init_sentry()
 
 # Add authentication middleware
 app.add_middleware(AuthMiddleware)
@@ -336,6 +340,33 @@ async def api_tools() -> list[dict[str, Any]]:
         }
         for t in get_tools()
     ]
+
+
+@app.get("/metrics")
+async def metrics() -> StreamingResponse:
+    """Prometheus metrics endpoint."""
+    content, content_type = get_metrics()
+    return StreamingResponse(
+        iter([content]),
+        media_type=content_type,
+    )
+
+
+@app.get("/health")
+async def health() -> dict[str, Any]:
+    """Health check endpoint for load balancers and monitoring."""
+    health_check = get_health_check()
+    result = await health_check.run_all()
+    
+    # Return 503 if unhealthy
+    status_code = 200 if result["status"] == "healthy" else 503
+    
+    from fastapi import Response
+    return Response(
+        content=json.dumps(result),
+        media_type="application/json",
+        status_code=status_code,
+    )
 
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
