@@ -23,6 +23,8 @@ from ..mcp_ui import render_app_html
 from ..tools.base import ToolContext, get_tools, load_all_tools
 from ..tools.rag import rag_ingest, supported_suffixes
 from .auth_routes import router as auth_router
+from .billing_routes import router as billing_router
+from .admin_routes import router as admin_router
 from .auth_middleware import AuthMiddleware, require_auth, get_tenant_id_from_request
 
 settings = ensure_dirs()
@@ -32,8 +34,10 @@ load_all_tools()
 # Add authentication middleware
 app.add_middleware(AuthMiddleware)
 
-# Register auth routes
+# Register routes
 app.include_router(auth_router)
+app.include_router(billing_router)
+app.include_router(admin_router)
 
 STATIC_DIR = Path(__file__).parent / "static"
 

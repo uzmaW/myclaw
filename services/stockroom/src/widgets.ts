@@ -169,6 +169,10 @@ export function widgetMeta(widget: WidgetKey): Record<string, unknown> {
   };
 }
 
+export function widgetHtml(widget: WidgetKey): string {
+  return HTML[widget];
+}
+
 export function registerWidgets(mcp: McpServer): void {
   for (const [key, uri] of Object.entries(WIDGETS) as Array<
     [WidgetKey, string]
