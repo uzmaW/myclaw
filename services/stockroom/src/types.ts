@@ -22,15 +22,22 @@ export interface AppEnv {
   IMPORTS: Queue<ImportMessage>;
   EVENTS: Queue<EventMessage>;
   REPORTS: Workflow<ReportParams>;
+  NEON?: Hyperdrive;
   DEV_TOKEN?: string;
   AUTH_IDENTITY_URL?: string;
+  AUTH?: Fetcher;
   AUTH_AUDIENCE?: string;
   INTERNAL_TOKEN?: string;
   STRIPE_SECRET_KEY?: string;
+  STRIPE_SECRET?: string;
+  STRIPE_PUBLISHABLE_KEY?: string;
   STRIPE_WEBHOOK_SECRET?: string;
   STRIPE_PRICE_PRO?: string;
   STRIPE_PRICE_TEAM?: string;
   CHECKOUT_BASE_URL?: string;
+  CLAW_STOCKROOM_URL?: string;
+  CLAW_STOCKROOM_INTERNAL_KEY?: string;
+  CLAW_STOCKROOM_TIMEOUT?: number;
 }
 
 export interface ReportParams {

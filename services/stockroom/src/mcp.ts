@@ -46,6 +46,11 @@ import type {
 } from "./types";
 import { skillsFor } from "./skills";
 import { registerWidgets, widgetMeta } from "./widgets";
+import { 
+  toolIngestDocuments, 
+  toolSemanticSearch, 
+  toolListKnowledgeDocuments 
+} from "./semantic-search";
 
 const RATE_LIMIT = 30;
 const RATE_WINDOW_MS = 60_000;
@@ -1284,7 +1289,8 @@ export function createStockroomServer(
       requireRole(identity, ["owner"]);
       const price =
         input.plan === "pro" ? env.STRIPE_PRICE_PRO : env.STRIPE_PRICE_TEAM;
-      if (!env.STRIPE_SECRET_KEY || !price) {
+      const stripeSecret = env.STRIPE_SECRET_KEY ?? env.STRIPE_SECRET;
+      if (!stripeSecret || !price) {
         if (env.DEV_TOKEN) {
           await setCompanyPlan(env, identity.companyId, input.plan);
           return text(`Local upgrade to ${input.plan} applied.`, {
@@ -1310,7 +1316,7 @@ export function createStockroomServer(
       const response = await fetch("https://api.stripe.com/v1/checkout/sessions", {
         method: "POST",
         headers: {
-          authorization: `Bearer ${env.STRIPE_SECRET_KEY}`,
+          authorization: `Bearer ${stripeSecret}`,
           "content-type": "application/x-www-form-urlencoded",
         },
         body: form,
@@ -1402,6 +1408,65 @@ export function createStockroomServer(
         used,
         limit: plan.limit,
       }, "dashboard");
+    },
+  );
+
+  // Semantic search tools (Step 8)
+  tool(
+    "ingest_documents",
+    {
+      title: "Ingest documents",
+      description: "Ingest documents into the vector knowledge base. Files are chunked, embedded, and stored in pgvector for semantic search. Supports text files, PDFs, CSVs, and more.",
+      inputSchema: z.object({
+        path: z.string().min(1),
+        recursive: z.boolean().optional().default(true),
+      }),
+    },
+    5, // Higher units for embedding-intensive operation
+    async (input: { path: string; recursive?: boolean }) => {
+      const result = await toolIngestDocuments(env, identity, input);
+      if (!result.ok) {
+        return failure(result.output);
+      }
+      return text(result.output, result.data);
+    },
+  );
+
+  tool(
+    "semantic_search",
+    {
+      title: "Semantic search",
+      description: "Search the vector knowledge base using natural language. Returns relevant document chunks ranked by semantic similarity. Use this to find information in previously ingested documents.",
+      inputSchema: z.object({
+        query: z.string().min(1),
+        limit: z.number().int().min(1).max(20).optional().default(5),
+        minScore: z.number().min(0).max(1).optional().default(0.7),
+      }),
+    },
+    2, // Moderate units for search operation
+    async (input: { query: string; limit?: number; minScore?: number }) => {
+      const result = await toolSemanticSearch(env, identity, input);
+      if (!result.ok) {
+        return failure(result.output);
+      }
+      return text(result.output, result.data);
+    },
+  );
+
+  tool(
+    "list_knowledge_documents",
+    {
+      title: "List knowledge documents",
+      description: "List all documents in the company's vector knowledge base, showing what has been ingested and is available for semantic search.",
+      inputSchema: z.object({}),
+    },
+    1, // Low units for simple list operation
+    async () => {
+      const result = await toolListKnowledgeDocuments(env, identity, {});
+      if (!result.ok) {
+        return failure(result.output);
+      }
+      return text(result.output, result.data);
     },
   );
 
