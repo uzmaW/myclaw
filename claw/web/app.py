@@ -22,10 +22,14 @@ from ..mcp_server import mcp_app
 from ..mcp_ui import render_app_html
 from ..tools.base import ToolContext, get_tools, load_all_tools
 from ..tools.rag import rag_ingest, supported_suffixes
+from .auth_routes import router as auth_router
 
 settings = ensure_dirs()
 app = FastAPI(title="Claw", version="0.1.0", lifespan=mcp_app.lifespan)
 load_all_tools()
+
+# Register auth routes
+app.include_router(auth_router)
 
 STATIC_DIR = Path(__file__).parent / "static"
 

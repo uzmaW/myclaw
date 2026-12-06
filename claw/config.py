@@ -36,6 +36,9 @@ class Settings(BaseSettings):
     embed_dim: int = 384
     db_statement_timeout_ms: int = 5000
 
+    # authentication (for multi-tenant SaaS)
+    secret_key: str | None = None  # JWT signing key, auto-generated if not set
+
     # agent
     max_steps: int = 8
     history_messages: int = 14
