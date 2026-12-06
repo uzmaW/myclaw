@@ -80,6 +80,22 @@ async function companyMembers(env: AuthEnv, identity: Identity) {
 	return results;
 }
 
+function withCors(request: Request, response: Response): Response {
+	const origin = request.headers.get("origin");
+	if (!origin) return response;
+	const headers = new Headers(response.headers);
+	headers.set("access-control-allow-origin", origin);
+	headers.set("access-control-allow-headers", "authorization,content-type,mcp-protocol-version");
+	headers.set("access-control-allow-methods", "GET,POST,OPTIONS");
+	headers.set("access-control-expose-headers", "www-authenticate");
+	headers.append("vary", "Origin");
+	return new Response(response.body, {
+		status: response.status,
+		statusText: response.statusText,
+		headers,
+	});
+}
+
 function protectedHandler(auth: ReturnType<typeof createAuth>, resource: string, handler: (request: Request, claims: Record<string, unknown>) => Promise<Response>) {
 	return requireMcpAuth(auth, handler, {
 		resource,
@@ -218,7 +234,7 @@ export default {
 			});
 		}
 
-		if (path.startsWith("/api/auth/")) return auth.handler(request);
+		if (path.startsWith("/api/auth/")) return withCors(request, await auth.handler(request));
 		if (
 			path === "/.well-known/oauth-authorization-server" ||
 			path === "/.well-known/oauth-authorization-server/api/auth"
@@ -231,11 +247,11 @@ export default {
 			path === "/.well-known/oauth-protected-resource" ||
 			path === "/.well-known/oauth-protected-resource/mcp"
 		) {
-			return auth.handler(request);
+			return withCors(request, await auth.handler(request));
 		}
 
 		if (path === "/identity" && request.method === "GET") {
-			return protectedHandler(auth, resource, async (_request, claims) => {
+			const identityResponse = await protectedHandler(auth, resource, async (_request, claims) => {
 				try {
 					const identity = await resolveIdentity(env, claims);
 					return Response.json({ ...identity, audience: resource });
@@ -243,9 +259,10 @@ export default {
 					return errorResponse(error);
 				}
 			})(request);
+			return withCors(request, identityResponse);
 		}
 		if (path === "/company-members" && request.method === "GET") {
-			return protectedHandler(auth, resource, async (_request, claims) => {
+			const membersResponse = await protectedHandler(auth, resource, async (_request, claims) => {
 				try {
 					const identity = await resolveIdentity(env, claims);
 					return Response.json({ members: await companyMembers(env, identity) });
@@ -253,6 +270,7 @@ export default {
 					return errorResponse(error);
 				}
 			})(request);
+			return withCors(request, membersResponse);
 		}
 		if (path === "/mcp" && request.method === "POST") {
 			return protectedHandler(auth, resource, async (incoming, claims) => {

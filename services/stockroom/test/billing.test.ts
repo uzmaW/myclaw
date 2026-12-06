@@ -123,3 +123,40 @@ describe("plans and billing", () => {
     expect(staleResponse.status).toBe(400);
   });
 });
+
+describe("MCP plan upgrade", () => {
+  it("creates a Stripe checkout session through upgrade_plan", async () => {
+    await env.DB.prepare("UPDATE plans SET monthly_limit = 100 WHERE id = 'free'").run();
+    await callTool("whoami", {}, { company: "mcp-upgrade-co", user: "owner", role: "owner" });
+    const stripeFetch = vi.fn(async () =>
+      Response.json({
+        id: "cs_mcp_upgrade_test",
+        url: "https://checkout.stripe.test/cs_mcp_upgrade_test",
+      }),
+    );
+    vi.stubGlobal("fetch", stripeFetch);
+    const upgrade = await callTool(
+      "upgrade_plan",
+      { plan: "pro" },
+      { company: "mcp-upgrade-co", user: "owner", role: "owner" },
+    );
+    vi.unstubAllGlobals();
+
+    expect(upgrade.isError).toBeFalsy();
+    const structured = upgrade.structuredContent as {
+      plan: string;
+      checkoutId: string;
+      url: string;
+    };
+    expect(structured.plan).toBe("pro");
+    expect(structured.checkoutId).toBe("cs_mcp_upgrade_test");
+    expect(structured.url).toContain("cs_mcp_upgrade_test");
+    const row = await env.DB.prepare(
+      "SELECT stripe_session_id, plan_id, status FROM checkout_sessions WHERE stripe_session_id = ?",
+    )
+      .bind("cs_mcp_upgrade_test")
+      .first<{ stripe_session_id: string; plan_id: string; status: string }>();
+    expect(row?.plan_id).toBe("pro");
+    expect(row?.status).toBe("open");
+  });
+});

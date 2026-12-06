@@ -3,6 +3,7 @@ import { HttpError, authenticatePrincipal, errorResponse, unauthorizedResponse }
 import { createStockroomServer } from "./mcp";
 import { handleQueue } from "./queue";
 import { handleRest } from "./rest";
+import { hostedWidgetPage, hostedUiPage, checkoutResultPage } from "./ui";
 import type { AppEnv } from "./types";
 
 export { UserState, CompanyMeter } from "./durable";
@@ -40,6 +41,22 @@ export default {
 
     if (url.pathname.startsWith("/api/")) {
       return handleRest(request, env);
+    }
+
+    if (url.pathname === "/success") {
+      return checkoutResultPage("success");
+    }
+
+    if (url.pathname === "/cancel") {
+      return checkoutResultPage("cancel");
+    }
+
+    if (url.pathname === "/ui/dashboard" || url.pathname === "/ui") {
+      return hostedUiPage();
+    }
+
+    if (url.pathname === "/ui/widget/dashboard") {
+      return hostedWidgetPage("dashboard");
     }
 
     if (url.pathname === "/mcp" || url.pathname.startsWith("/mcp/")) {

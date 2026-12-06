@@ -307,7 +307,8 @@ export async function handleRest(
       }
       const member = await ensureCompanyMembership(env, identity);
       requireRole({ ...identity, role: member }, ["owner"]);
-      if (!env.STRIPE_SECRET_KEY) {
+      const stripeSecret = env.STRIPE_SECRET_KEY ?? env.STRIPE_SECRET;
+      if (!stripeSecret) {
         if (env.DEV_TOKEN) {
           await setCompanyPlan(env, identity.companyId, body.plan);
           return json({ plan: body.plan, local: true });
@@ -332,7 +333,7 @@ export async function handleRest(
       const response = await fetch("https://api.stripe.com/v1/checkout/sessions", {
         method: "POST",
         headers: {
-          authorization: `Bearer ${env.STRIPE_SECRET_KEY}`,
+          authorization: `Bearer ${stripeSecret}`,
           "content-type": "application/x-www-form-urlencoded",
         },
         body: form,

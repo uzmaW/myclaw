@@ -128,6 +128,26 @@ resources and its own OAuth audience:
 | `https://stockroom-auth.meenathemes.workers.dev/identity` | Stockroom bearer identity verification |
 | `https://stockroom-sales-staging.meenathemes.workers.dev` | Stockroom staging MCP + internal REST |
 | `https://stockroom-auth-staging.meenathemes.workers.dev` | Stockroom-only Better Auth audience for staging |
+| `https://stockroom-sales-staging.meenathemes.workers.dev/ui/dashboard` | hosted MCP Apps dashboard host |
+| `https://stockroom-sales.meenathemes.workers.dev/ui/dashboard` | hosted production MCP Apps dashboard host |
+| `https://stockroom-sales.meenathemes.workers.dev/ui/widget/dashboard` | embeddable dashboard MCP App widget |
+
+The hosted MCP Apps UI performs browser OAuth 2.1 + PKCE, then calls MCP
+`tools/call get_dashboard` and posts the structured result into the embedded
+`ui://stockroom/dashboard.html` widget. Stockroom verifies bearer tokens through
+the `AUTH` service binding first and falls back to `AUTH_IDENTITY_URL`; tokens are
+audience-checked against `AUTH_AUDIENCE`.
+
+The hosted dashboard also exposes `Upgrade to Pro` and `Upgrade to Team`, which
+call MCP `upgrade_plan`, create a Stripe subscription checkout, and redirect to
+Stripe. Stripe returns to `/success` or `/cancel`, and
+`/api/stripe/webhook` verifies the signing secret before marking checkout paid
+and changing the company plan.
+
+Stockroom Stripe variables are `STRIPE_SECRET_KEY` or `STRIPE_SECRET`,
+`STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PRO`,
+`STRIPE_PRICE_TEAM`, and `CHECKOUT_BASE_URL`. Current production/staging deploy
+uses Stripe test-mode products/prices and separate webhook endpoints.
 
 Stockroom’s `/mcp` accepts only tokens issued for
 `https://stockroom-sales.meenathemes.workers.dev/mcp`; Claw tokens issued for the
@@ -239,6 +259,16 @@ docker compose restart claw            # code is bind-mounted; restart to pick u
 docker compose down                    # stop (data persists in volumes ./data + claw_pgdata)
 docker compose down -v                 # stop AND wipe the database
 ```
+
+Stockroom capstone check:
+
+```bash
+CLAW_STOCKROOM_INTERNAL_KEY=... ./scripts/stockroom-e2e.sh production
+CLAW_STOCKROOM_STAGING_INTERNAL_KEY=... ./scripts/stockroom-e2e.sh staging
+```
+
+The script seeds an isolated D1 tenant, exercises order/import/queue/report/events,
+verifies unauthenticated MCP 401, then removes the tenant.
 
 Backup:
 

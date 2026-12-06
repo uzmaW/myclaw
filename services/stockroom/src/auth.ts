@@ -47,24 +47,80 @@ async function remoteIdentity(
   request: Request,
   token: string,
 ): Promise<Identity> {
-  if (!env.AUTH_IDENTITY_URL) {
+  if (!env.AUTH && !env.AUTH_IDENTITY_URL) {
     throw new HttpError(401, "Authentication is not configured");
   }
-  let response: Response;
-  try {
-    response = await fetch(env.AUTH_IDENTITY_URL, {
-      headers: {
-        authorization: `Bearer ${token}`,
-        accept: "application/json",
-      },
-    });
-  } catch {
-    throw new HttpError(502, "The identity service is unavailable");
+  let response: Response | undefined;
+  const identityTraceId = crypto.randomUUID();
+
+  if (env.AUTH) {
+    try {
+      response = await env.AUTH.fetch(env.AUTH_IDENTITY_URL ?? "https://auth.internal/identity", {
+        method: "GET",
+        headers: {
+          authorization: `Bearer ${token}`,
+          accept: "application/json",
+        },
+      });
+      if (!response.ok && response.status >= 500) {
+        console.error(
+          JSON.stringify({
+            traceId: identityTraceId,
+            component: "stockroom.remoteIdentity",
+            phase: "serviceBindingUnavailable",
+            status: response.status,
+          }),
+        );
+        response = undefined;
+      }
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          traceId: identityTraceId,
+          component: "stockroom.remoteIdentity",
+          phase: "serviceBinding",
+          errorType: error instanceof Error ? error.name : "Error",
+        }),
+      );
+      response = undefined;
+    }
+  }
+
+  if (!response) {
+    if (!env.AUTH_IDENTITY_URL) {
+      throw new HttpError(502, "The identity service is unavailable");
+    }
+    try {
+      response = await fetch(env.AUTH_IDENTITY_URL, {
+        headers: {
+          authorization: `Bearer ${token}`,
+          accept: "application/json",
+        },
+      });
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          traceId: identityTraceId,
+          component: "stockroom.remoteIdentity",
+          phase: "fetch",
+          errorType: error instanceof Error ? error.name : "Error",
+        }),
+      );
+      throw new HttpError(502, "The identity service is unavailable");
+    }
   }
   if (response.status === 401 || response.status === 403) {
     throw new HttpError(401, "The bearer token is not valid for this server");
   }
   if (!response.ok) {
+    console.error(
+      JSON.stringify({
+        traceId: identityTraceId,
+        component: "stockroom.remoteIdentity",
+        phase: "response",
+        status: response.status,
+      }),
+    );
     throw new HttpError(502, "The identity service is unavailable");
   }
   const body = (await response.json()) as Record<string, unknown>;

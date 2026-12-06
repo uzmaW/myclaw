@@ -38,6 +38,12 @@ class Settings(BaseSettings):
 
     # authentication (for multi-tenant SaaS)
     secret_key: str | None = None  # JWT signing key, auto-generated if not set
+    
+    # billing (Stripe integration)
+    stripe_secret_key: str | None = None
+    stripe_webhook_secret: str | None = None
+    stripe_price_pro: str | None = None
+    stripe_price_enterprise: str | None = None
 
     # agent
     max_steps: int = 8
