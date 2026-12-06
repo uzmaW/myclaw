@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Billing - CLAW</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+        }
+        .header {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .header h1 { font-size: 24px; color: #333; }
+        .btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            text-decoration: none;
+            display: inline-block;
+        }
+        .btn:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4); }
+        .btn.secondary { background: #f0f0f0; color: #333; }
+        .card {
+            background: white;
+            border-radius: 10px;
+            padding: 24px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        .card h2 { font-size: 18px; margin-bottom: 16px; color: #333; }
+        .plan-badge {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+        .plan-badge.free { background: #e0e0e0; color: #666; }
+        .plan-badge.pro { background: #667eea; color: white; }
+        .plan-badge.enterprise { background: #764ba2; color: white; }
+        .usage-meter {
+            margin-bottom: 20px;
+        }
+        .usage-label {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 8px;
+            font-size: 14px;
+            color: #666;
+        }
+        .progress-bar {
+            height: 24px;
+            background: #f0f0f0;
+            border-radius: 12px;
+            overflow: hidden;
+            position: relative;
+        }
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+            transition: width 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 12px;
+            font-weight: 600;
+        }
+        .progress-fill.warning { background: linear-gradient(90deg, #f5a524 0%, #f5a524 100%); }
+        .progress-fill.danger { background: linear-gradient(90deg, #f31260 0%, #f31260 100%); }
+        .plan-features {
+            list-style: none;
+            padding: 0;
+        }
+        .plan-features li {
+            padding: 8px 0;
+            border-bottom: 1px solid #f0f0f0;
+            display: flex;
+            justify-content: space-between;
+        }
+        .plan-features li:last-child { border-bottom: none; }
+        .alert {
+            padding: 12px;
+            border-radius: 6px;
+            margin-bottom: 20px;
+            font-size: 14px;
+        }
+        .alert.success { background: #e6f7e6; color: #2d7a2d; }
+        .alert.warning { background: #fff4e6; color: #cc7a00; }
+        .loading { text-align: center; padding: 40px; color: #666; }
+    </style>
+</head>
+<body>
+    <script src="/static/auth-check.js"></script>
+    
+    <div class="container">
+        <div class="header">
+            <div>
+                <h1>💳 Billing & Usage</h1>
+                <p style="color: #666; font-size: 14px; margin-top: 4px;" id="tenantName">Loading...</p>
+            </div>
+            <div>
+                <a href="/" class="btn secondary" style="margin-right: 10px;">← Back</a>
+                <button class="btn" onclick="logout()">Logout</button>
+            </div>
+        </div>
+
+        <div id="successAlert" class="alert success" style="display: none;">
+            Subscription updated successfully!
+        </div>
+
+        <div id="loading" class="loading">
+            <p>Loading your billing information...</p>
+        </div>
+
+        <div id="content" style="display: none;">
+            <!-- Current Plan -->
+            <div class="card">
+                <h2>Current Plan</h2>
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <div>
+                        <span class="plan-badge" id="planBadge">Free</span>
+                        <p style="margin-top: 8px; color: #666; font-size: 14px;" id="planDescription">
+                            You're on the free plan
+                        </p>
+                    </div>
+                    <div>
+                        <button class="btn" onclick="upgradePlan('pro')" id="upgradeBtn">
+                            Upgrade to Pro - $29/mo
+                        </button>
+                        <button class="btn secondary" onclick="manageSubscription()" id="manageBtn" style="display: none; margin-left: 10px;">
+                            Manage Subscription
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Usage Meters -->
+            <div class="card">
+                <h2>Usage This Month</h2>
+                
+                <div class="usage-meter">
+                    <div class="usage-label">
+                        <span><strong>Sessions</strong></span>
+                        <span id="sessionsUsage">0 / 10</span>
+                    </div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="sessionsBar" style="width: 0%">0%</div>
+                    </div>
+                </div>
+
+                <div class="usage-meter">
+                    <div class="usage-label">
+                        <span><strong>LLM Tokens</strong></span>
+                        <span id="tokensUsage">0 / 100K</span>
+                    </div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="tokensBar" style="width: 0%">0%</div>
+                    </div>
+                </div>
+
+                <div class="usage-meter">
+                    <div class="usage-label">
+                        <span><strong>Document Storage</strong></span>
+                        <span id="storageUsage">0 / 10 MB</span>
+                    </div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="storageBar" style="width: 0%">0%</div>
+                    </div>
+                </div>
+
+                <div class="usage-meter">
+                    <div class="usage-label">
+                        <span><strong>Memory Items</strong></span>
+                        <span id="memoriesUsage">0 / 100</span>
+                    </div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="memoriesBar" style="width: 0%">0%</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Plan Comparison -->
+            <div class="card">
+                <h2>Plan Features</h2>
+                <ul class="plan-features" id="planFeatures">
+                    <li><span>Sessions per month</span><span id="featSessions">10</span></li>
+                    <li><span>LLM Tokens per month</span><span id="featTokens">100,000</span></li>
+                    <li><span>Document storage</span><span id="featStorage">10 MB</span></li>
+                    <li><span>Memory items</span><span id="featMemories">100</span></li>
+                    <li><span>Team members</span><span id="featUsers">1</span></li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const token = localStorage.getItem('access_token');
+        
+        async function loadBillingData() {
+            try {
+                const response = await fetch('/billing/usage', {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                
+                if (!response.ok) throw new Error('Failed to load billing data');
+                
+                const data = await response.json();
+                
+                // Update tenant name
+                const user = JSON.parse(localStorage.getItem('user'));
+                const tenant = JSON.parse(localStorage.getItem('tenant'));
+                document.getElementById('tenantName').textContent = tenant?.name || 'Your Organization';
+                
+                // Update plan badge
+                const plan = data.plan;
+                const badge = document.getElementById('planBadge');
+                badge.textContent = plan.charAt(0).toUpperCase() + plan.slice(1);
+                badge.className = 'plan-badge ' + plan;
+                
+                // Update upgrade button
+                if (plan === 'free') {
+                    document.getElementById('upgradeBtn').style.display = 'inline-block';
+                    document.getElementById('manageBtn').style.display = 'none';
+                } else {
+                    document.getElementById('upgradeBtn').style.display = 'none';
+                    document.getElementById('manageBtn').style.display = 'inline-block';
+                }
+                
+                // Update usage meters
+                updateMeter('sessions', data.usage.sessions || 0, data.limits.sessions_per_month, data.percentages.sessions);
+                updateMeter('tokens', data.usage.llm_tokens || 0, data.limits.llm_tokens_per_month, data.percentages.llm_tokens);
+                updateMeter('storage', data.usage.document_mb || 0, data.limits.document_mb, data.percentages.document_mb);
+                updateMeter('memories', data.usage.memory_items || 0, data.limits.memory_items, data.percentages.memory_items);
+                
+                // Update plan features
+                document.getElementById('featSessions').textContent = formatLimit(data.limits.sessions_per_month);
+                document.getElementById('featTokens').textContent = formatLimit(data.limits.llm_tokens_per_month);
+                document.getElementById('featStorage').textContent = formatLimit(data.limits.document_mb, ' MB');
+                document.getElementById('featMemories').textContent = formatLimit(data.limits.memory_items);
+                document.getElementById('featUsers').textContent = formatLimit(data.limits.users);
+                
+                // Show content
+                document.getElementById('loading').style.display = 'none';
+                document.getElementById('content').style.display = 'block';
+                
+                // Check for success parameter
+                if (window.location.search.includes('success=true')) {
+                    document.getElementById('successAlert').style.display = 'block';
+                    setTimeout(() => {
+                        document.getElementById('successAlert').style.display = 'none';
+                        window.history.replaceState({}, '', '/billing.html');
+                    }, 5000);
+                }
+                
+            } catch (error) {
+                console.error('Error loading billing data:', error);
+                document.getElementById('loading').innerHTML = '<p style="color: red;">Failed to load billing data</p>';
+            }
+        }
+        
+        function updateMeter(name, current, limit, percentage) {
+            const bar = document.getElementById(name + 'Bar');
+            const usage = document.getElementById(name + 'Usage');
+            
+            const pct = Math.min(percentage || 0, 100);
+            bar.style.width = pct + '%';
+            bar.textContent = pct.toFixed(0) + '%';
+            
+            // Color coding
+            if (pct >= 90) bar.classList.add('danger');
+            else if (pct >= 80) bar.classList.add('warning');
+            
+            usage.textContent = `${formatNumber(current)} / ${formatLimit(limit)}`;
+        }
+        
+        function formatLimit(value, suffix = '') {
+            if (value === -1) return 'Unlimited';
+            return formatNumber(value) + suffix;
+        }
+        
+        function formatNumber(num) {
+            if (num >= 1000000) return (num / 1000000).toFixed(1) + 'M';
+            if (num >= 1000) return (num / 1000).toFixed(1) + 'K';
+            return num.toString();
+        }
+        
+        async function upgradePlan(plan) {
+            try {
+                const response = await fetch('/billing/checkout', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ plan })
+                });
+                
+                if (!response.ok) throw new Error('Failed to create checkout');
+                
+                const data = await response.json();
+                window.location.href = data.checkout_url;
+                
+            } catch (error) {
+                console.error('Error creating checkout:', error);
+                alert('Failed to start checkout. Please try again.');
+            }
+        }
+        
+        async function manageSubscription() {
+            try {
+                const response = await fetch('/billing/portal', {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                
+                if (!response.ok) throw new Error('Failed to get portal URL');
+                
+                const data = await response.json();
+                window.location.href = data.portal_url;
+                
+            } catch (error) {
+                console.error('Error opening portal:', error);
+                alert('Failed to open billing portal. Please try again.');
+            }
+        }
+        
+        function logout() {
+            if (window.CLAW_LOGOUT) {
+                window.CLAW_LOGOUT();
+            } else {
+                localStorage.clear();
+                window.location.href = '/login.html';
+            }
+        }
+        
+        // Load data when page loads
+        window.addEventListener('claw:authenticated', loadBillingData);
+        if (window.CLAW_USER) {
+            loadBillingData();
+        }
+    </script>
+</body>
+</html>
