@@ -13,7 +13,9 @@
   "vars": {
     "AUTH_AUDIENCE": "https://stockroom-sales.meenathemes.workers.dev/mcp",
     "AUTH_IDENTITY_URL": "https://stockroom-auth.meenathemes.workers.dev/identity",
-    "CHECKOUT_BASE_URL": "https://checkout.stripe.com"
+    "CHECKOUT_BASE_URL": "https://stockroom-sales.meenathemes.workers.dev",
+    "CLAW_STOCKROOM_URL": "https://c759c002278619.app.lhr.life",
+    "CLAW_STOCKROOM_TIMEOUT": 30
   },
   "d1_databases": [
     {
@@ -29,6 +31,13 @@
       "id": "c00dfed898fb4ad0abf505f8311db9a7"
     }
   ],
+  "hyperdrive": [
+    {
+      "binding": "NEON",
+      "id": "b54056ab3954426ebc496ba829865dbb",
+      "localConnectionString": "postgresql://neondb_owner:npg_AqB5OHYIfy7k@ep-hidden-breeze-anadxx91-pooler.c-6.us-east-1.aws.neon.tech/claw?sslmode=require"
+    }
+  ],
   "durable_objects": {
     "bindings": [
       { "name": "USER_STATE", "class_name": "UserState" },
@@ -40,6 +49,9 @@
       "tag": "v1",
       "new_sqlite_classes": ["UserState", "CompanyMeter"]
     }
+  ],
+  "services": [
+    { "binding": "AUTH", "service": "stockroom-auth" }
   ],
   "queues": {
     "producers": [
@@ -77,7 +89,7 @@
       "vars": {
         "AUTH_AUDIENCE": "https://stockroom-sales-staging.meenathemes.workers.dev/mcp",
         "AUTH_IDENTITY_URL": "https://stockroom-auth-staging.meenathemes.workers.dev/identity",
-        "CHECKOUT_BASE_URL": "https://checkout.stripe.com"
+        "CHECKOUT_BASE_URL": "https://stockroom-sales-staging.meenathemes.workers.dev"
       },
       "d1_databases": [
         {
@@ -127,6 +139,9 @@
           "binding": "REPORTS",
           "class_name": "SalesReportWorkflow"
         }
+      ],
+      "services": [
+        { "binding": "AUTH", "service": "stockroom-auth-staging" }
       ]
     }
   }

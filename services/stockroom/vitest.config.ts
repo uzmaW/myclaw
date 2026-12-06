@@ -1,7 +1,9 @@
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
-const migrations = await readD1Migrations("./migrations");
+const allMigrations = await readD1Migrations("./migrations");
+// Filter out pgvector migration (PostgreSQL-only, not for D1/SQLite)
+const migrations = allMigrations.filter(m => !m.name.includes('pgvector'));
 
 export default defineConfig({
   plugins: [
