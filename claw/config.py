@@ -104,6 +104,9 @@ def get_settings() -> Settings:
     return Settings()
 
 
+settings = get_settings()
+
+
 def ensure_dirs(settings: Settings | None = None) -> Settings:
     s = settings or get_settings()
     for p in (s.workspace, s.uploads_dir, s.outputs_dir):
