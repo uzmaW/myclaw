@@ -82,14 +82,46 @@ const server = http.createServer((req, res) => {
 
           case 'resources/list':
             result = { resources: [
-              { uri: 'note://test', name: 'Test Note', description: 'A test note', mimeType: 'text/plain' }
+              { uri: 'note://test', name: 'Test Note', description: 'A test note', mimeType: 'text/plain' },
+              { uri: 'skill://demo', name: 'Demo Skill', description: 'A sample skill workflow', mimeType: 'text/markdown' },
+              { uri: 'ui://demo-widget', name: 'Demo Widget', description: 'A sample MCP Apps widget', mimeType: 'text/html' }
             ]};
+            break;
+
+          case 'resources/read':
+            if (request.params.uri === 'note://test') {
+              result = { contents: [{ uri: 'note://test', mimeType: 'text/plain', text: 'This is a reproducible MCP test note.' }] };
+            } else if (request.params.uri === 'skill://demo') {
+              result = { contents: [{ uri: 'skill://demo', mimeType: 'text/markdown', text: '# Demo skill\n\n1. Connect\n2. Browse\n3. Invoke' }] };
+            } else if (request.params.uri === 'ui://demo-widget') {
+              result = { contents: [{ uri: 'ui://demo-widget', mimeType: 'text/html', text: '<strong>Demo widget</strong>' }] };
+            } else {
+              result = { contents: [{ uri: request.params.uri, mimeType: 'text/plain', text: 'Resource not found' }] };
+            }
             break;
 
           case 'prompts/list':
             result = { prompts: [
-              { name: 'greeting', description: 'Generate a greeting' }
+              {
+                name: 'greeting',
+                description: 'Generate a personalized greeting',
+                arguments: [
+                  { name: 'name', description: 'Name to greet', required: true }
+                ]
+              }
             ]};
+            break;
+
+          case 'prompts/get':
+            if (request.params.name === 'greeting') {
+              const name = request.params.arguments?.name || 'friend';
+              result = {
+                description: 'Generate a personalized greeting',
+                messages: [
+                  { role: 'user', content: { type: 'text', text: `Please greet ${name} warmly.` } }
+                ]
+              };
+            }
             break;
 
           default:
@@ -109,6 +141,9 @@ const server = http.createServer((req, res) => {
         res.end(JSON.stringify({ error: e.message }));
       }
     });
+  } else if (req.method === 'GET' && req.url === '/health') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ ok: true }));
   } else if (req.method === 'OPTIONS') {
     res.writeHead(200, {
       'Access-Control-Allow-Origin': '*',
