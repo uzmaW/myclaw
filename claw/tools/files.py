@@ -39,6 +39,7 @@ def _dir_entry(path: Path) -> dict[str, Any]:
         },
         "required": [],
     },
+    category="Files",
 )
 def list_files(ctx: ToolContext, path: str = ".", glob: str | None = None) -> ToolResult:
     target = ctx.resolve(path)
@@ -86,6 +87,7 @@ def list_files(ctx: ToolContext, path: str = ".", glob: str | None = None) -> To
         },
         "required": ["path"],
     },
+    category="Files",
 )
 def read_file(ctx: ToolContext, path: str, offset: int = 1, limit: int = 200) -> ToolResult:
     target = ctx.resolve(path)
@@ -127,6 +129,7 @@ def read_file(ctx: ToolContext, path: str, offset: int = 1, limit: int = 200) ->
         },
         "required": ["path", "content"],
     },
+    category="Files",
 )
 def write_file(ctx: ToolContext, path: str, content: str) -> ToolResult:
     target = ctx.resolve(path)
@@ -145,6 +148,7 @@ def write_file(ctx: ToolContext, path: str, content: str) -> ToolResult:
         "required": ["path"],
     },
     risk=PRIVILEGED,
+    category="Files",
 )
 def delete_file(ctx: ToolContext, path: str) -> ToolResult:
     target = ctx.resolve(path)

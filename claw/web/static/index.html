@@ -56,6 +56,13 @@
   .badge{font-size:10px;padding:1px 6px;border-radius:999px;background:#1c2436;color:var(--muted);
          border:1px solid var(--line)}
   .badge.ok{color:var(--accent2);border-color:rgba(34,211,166,.4)}
+  .category-header{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--accent);
+                   margin:12px 0 6px;font-weight:600;padding:0 9px;cursor:pointer;user-select:none;
+                   display:flex;align-items:center;gap:6px}
+  .category-header::before{content:"▶";display:inline-block;transition:.15s;width:12px}
+  .category-header.collapsed::before{transform:rotate(-90deg)}
+  .category-items{display:flex;flex-direction:column;gap:4px;transition:max-height .15s,opacity .15s}
+  .category-items.collapsed{display:none}
   main{display:flex;flex-direction:column;min-width:0;background:transparent}
   #feed{flex:1;overflow-y:auto;padding:22px 26px 8px;display:flex;flex-direction:column;gap:16px}
   .msg{max-width:860px;display:flex;flex-direction:column;gap:6px}
@@ -431,18 +438,60 @@ async function loadDocuments(){
 }
 async function loadSkills(){
   const rows=await api("/api/skills"); const box=$("#skills"); box.innerHTML="";
+  const byCategory={};
   rows.forEach(s=>{
-    const el=document.createElement("div"); el.className="item"; el.style.cursor="default";
-    el.innerHTML=`<div class="t" title="${esc(s.description)}">${esc(s.name)}</div>${s.always?'<span class="badge ok">always</span>':""}`;
-    box.appendChild(el);
+    const cat=s.category||"Workflows";
+    if(!byCategory[cat])byCategory[cat]=[];
+    byCategory[cat].push(s);
+  });
+  Object.entries(byCategory).sort(([a],[b])=>a.localeCompare(b)).forEach(([cat,items])=>{
+    const header=document.createElement("div");
+    header.className="category-header";
+    header.textContent=cat;
+    header.onclick=()=>{
+      header.classList.toggle("collapsed");
+      itemsDiv.classList.toggle("collapsed");
+    };
+    box.appendChild(header);
+    const itemsDiv=document.createElement("div");
+    itemsDiv.className="category-items";
+    items.forEach(s=>{
+      const el=document.createElement("div");
+      el.className="item";
+      el.style.cursor="default";
+      el.innerHTML=`<div class="t" title="${esc(s.description)}">${esc(s.name)}</div>${s.always?'<span class="badge ok">always</span>':""}`;
+      itemsDiv.appendChild(el);
+    });
+    box.appendChild(itemsDiv);
   });
 }
 async function loadTools(){
   const rows=await api("/api/tools"); const box=$("#tools"); box.innerHTML="";
+  const byCategory={};
   rows.forEach(t=>{
-    const el=document.createElement("div"); el.className="item"; el.style.cursor="default";
-    el.innerHTML=`<div class="t" title="${esc(t.description)}">${esc(t.name)}</div>${t.risk==="privileged"?'<span class="badge">priv</span>':""}`;
-    box.appendChild(el);
+    const cat=t.category||"Other";
+    if(!byCategory[cat])byCategory[cat]=[];
+    byCategory[cat].push(t);
+  });
+  Object.entries(byCategory).sort(([a],[b])=>a.localeCompare(b)).forEach(([cat,items])=>{
+    const header=document.createElement("div");
+    header.className="category-header";
+    header.textContent=cat;
+    header.onclick=()=>{
+      header.classList.toggle("collapsed");
+      itemsDiv.classList.toggle("collapsed");
+    };
+    box.appendChild(header);
+    const itemsDiv=document.createElement("div");
+    itemsDiv.className="category-items";
+    items.forEach(t=>{
+      const el=document.createElement("div");
+      el.className="item";
+      el.style.cursor="default";
+      el.innerHTML=`<div class="t" title="${esc(t.description)}">${esc(t.name)}</div>${t.risk==="privileged"?'<span class="badge">priv</span>':""}`;
+      itemsDiv.appendChild(el);
+    });
+    box.appendChild(itemsDiv);
   });
 }
 async function addMemory(){

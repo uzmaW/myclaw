@@ -22,6 +22,7 @@ class Skill:
     triggers: list[str] = field(default_factory=list)
     always: bool = False
     source: str = ""
+    category: str = "Workflows"
 
     @property
     def preview(self) -> str:
@@ -43,6 +44,23 @@ def _parse(path: Path) -> Skill | None:
     triggers = meta.get("triggers") or []
     if isinstance(triggers, str):
         triggers = [t.strip() for t in triggers.split(",")]
+    # Infer category from filename: "csv-analysis" -> "Analysis", "pdf-workflow" -> "Documents", etc.
+    category_map = {
+        "csv": "Analysis",
+        "pdf": "Documents",
+        "rag": "Search",
+        "report": "Reports",
+        "forecast": "Forecasting",
+        "tool": "Core",
+    }
+    category = meta.get("category", "Workflows")
+    if not category:
+        for key, cat in category_map.items():
+            if key in path.stem.lower():
+                category = cat
+                break
+        else:
+            category = "Workflows"
     return Skill(
         name=name,
         description=str(meta.get("description") or "").strip(),
@@ -50,6 +68,7 @@ def _parse(path: Path) -> Skill | None:
         triggers=[str(t).lower() for t in triggers],
         always=bool(meta.get("always", False)),
         source=path.name,
+        category=str(category),
     )
 
 

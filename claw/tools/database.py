@@ -49,6 +49,7 @@ def _validate_readonly(sql: str) -> str:
         },
         "required": [],
     },
+    category="Database",
 )
 def db_schema(ctx: ToolContext, table: str | None = None) -> ToolResult:
     clause = ""
@@ -125,6 +126,7 @@ def db_schema(ctx: ToolContext, table: str | None = None) -> ToolResult:
         },
         "required": ["sql"],
     },
+    category="Database",
 )
 def db_query(ctx: ToolContext, sql: str, limit: int = 100) -> ToolResult:
     try:

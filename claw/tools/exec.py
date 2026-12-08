@@ -32,6 +32,7 @@ _ENV = {
         },
         "required": ["code"],
     },
+    category="Execution",
 )
 def run_python(ctx: ToolContext, code: str) -> ToolResult:
     timeout = ctx.settings.python_timeout
@@ -79,6 +80,7 @@ def run_python(ctx: ToolContext, code: str) -> ToolResult:
         "required": ["command"],
     },
     risk=PRIVILEGED,
+    category="Execution",
 )
 def run_shell(ctx: ToolContext, command: str) -> ToolResult:
     timeout = ctx.settings.shell_timeout

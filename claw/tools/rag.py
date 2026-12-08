@@ -120,6 +120,7 @@ def _supported(path: Path) -> bool:
         },
         "required": ["path"],
     },
+    category="RAG",
 )
 async def rag_ingest(ctx: ToolContext, path: str, recursive: bool = True) -> ToolResult:
     from ..db import query as run
@@ -209,6 +210,7 @@ async def rag_ingest(ctx: ToolContext, path: str, recursive: bool = True) -> Too
         },
         "required": ["query"],
     },
+    category="RAG",
 )
 async def rag_search(
     ctx: ToolContext,
@@ -298,6 +300,7 @@ async def rag_search(
     name="rag_documents",
     description="List documents currently in the vector knowledge base with their chunk counts.",
     parameters={"type": "object", "properties": {}, "required": []},
+    category="RAG",
 )
 def rag_documents(ctx: ToolContext) -> ToolResult:
     from ..db import query as run
@@ -322,6 +325,7 @@ def rag_documents(ctx: ToolContext) -> ToolResult:
     description="Remove a document and all of its chunks from the knowledge base.",
     parameters={"type": "object", "properties": {"document_id": {"type": "integer"}}, "required": ["document_id"]},
     risk=PRIVILEGED,
+    category="RAG",
 )
 def rag_forget(ctx: ToolContext, document_id: int) -> ToolResult:
     from ..db import execute

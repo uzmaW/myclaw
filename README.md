@@ -151,16 +151,21 @@ Features:
 
 The CLAW interface provides a rich, interactive experience for managing AI assistant sessions, tools, skills, and long-term memory.
 
+**UI Layout:**
+- **Left sidebar:** Sessions, Workspace (file uploads)
+- **Main area:** Chat feed and composer
+- **Right sidebar:** Long-term memory, Knowledge base, **Skills**, **Tools**
+
 <div align="center">
 <table>
 <tr>
 <td width="50%">
-<strong>🔵 Main Dashboard</strong><br><br>
-Central hub with real-time agent interactions, session management, and tool execution.
+<strong>🔵 Main Dashboard & Chat</strong><br><br>
+Central hub with real-time agent interactions, session management, and message composition.
 </td>
 <td width="50%">
-<strong>🛠️ Tools Explorer</strong><br><br>
-Browse and manage 29 registered tools: file I/O, data processing, PDF extraction, Python execution, shell commands, RAG search, memory management, and more.
+<strong>⚙️ Right Sidebar</strong><br><br>
+Memory management, knowledge base, **Skills library** (workflow categories), and **Tools explorer** (all 29 registered tools) displayed as organized lists with badges.
 </td>
 </tr>
 <tr>
@@ -179,15 +184,15 @@ Browse and manage 29 registered tools: file I/O, data processing, PDF extraction
 <tr>
 <td width="33%">
 <strong>⚙️ Skills Library</strong><br><br>
-Reusable markdown workflows: CSV analysis, PDF processing, RAG retrieval, report generation, and forecasting.
+Reusable markdown workflows: CSV analysis, PDF processing, RAG retrieval, report generation, and forecasting — displayed as categorized list in right sidebar.
 </td>
 <td width="33%">
 <strong>🧠 Memory Management</strong><br><br>
-Long-term semantic memory with pgvector. Store, recall, and manage facts across sessions.
+Long-term semantic memory with pgvector. Store, recall, and manage facts across sessions in the right sidebar.
 </td>
 <td width="34%">
 <strong>📋 Session History</strong><br><br>
-Track all conversations, tool calls, approvals, and execution results with full persistence.
+Track all conversations, tool calls, approvals, and execution results with full persistence in left sidebar.
 </td>
 </tr>
 <tr>
@@ -209,7 +214,7 @@ Track all conversations, tool calls, approvals, and execution results with full 
 <tr>
 <td width="100%">
 <strong>✨ New Session Interface</strong><br><br>
-Clean, minimal UI for starting fresh agent conversations with context preservation.
+Clean, minimal UI for starting fresh agent conversations with context preservation and right-sidebar navigation.
 </td>
 </tr>
 <tr>

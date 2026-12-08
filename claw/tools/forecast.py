@@ -195,6 +195,7 @@ def _project_labels(labels: list[str], horizon: int) -> list[str]:
         },
         "required": ["path", "column"],
     },
+    category="Forecasting",
 )
 def forecast_series(
     ctx: ToolContext,

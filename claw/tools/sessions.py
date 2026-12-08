@@ -34,6 +34,7 @@ from .base import PRIVILEGED, ToolContext, ToolResult, tool
         },
         "required": [],
     },
+    category="Sessions",
 )
 def list_sessions(
     ctx: ToolContext,
@@ -109,6 +110,7 @@ def list_sessions(
         "properties": {"session_id": {"type": "integer"}},
         "required": ["session_id"],
     },
+    category="Sessions",
 )
 def session_summary(ctx: ToolContext, session_id: int) -> ToolResult:
     session = sessions.get_session(int(session_id))
@@ -173,6 +175,7 @@ def session_summary(ctx: ToolContext, session_id: int) -> ToolResult:
         },
         "required": [],
     },
+    category="Sessions",
 )
 def create_session(ctx: ToolContext, title: str = "New session") -> ToolResult:
     clean = (title or "New session").strip()[:120] or "New session"
@@ -192,6 +195,7 @@ def create_session(ctx: ToolContext, title: str = "New session") -> ToolResult:
         "required": ["session_id"],
     },
     risk=PRIVILEGED,
+    category="Sessions",
 )
 def delete_session(ctx: ToolContext, session_id: int) -> ToolResult:
     if sessions.get_session(int(session_id)) is None:

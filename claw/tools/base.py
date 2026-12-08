@@ -97,6 +97,7 @@ class Tool:
     parameters: dict[str, Any]
     handler: Callable[..., Any]
     risk: str = SAFE
+    category: str = "Other"
 
     def schema(self) -> dict[str, Any]:
         return {
@@ -117,6 +118,7 @@ def tool(
     description: str,
     parameters: dict[str, Any] | None = None,
     risk: str = SAFE,
+    category: str = "Other",
 ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     def wrap(fn: Callable[..., Any]) -> Callable[..., Any]:
         REGISTRY[name] = Tool(
@@ -126,6 +128,7 @@ def tool(
             or {"type": "object", "properties": {}, "required": []},
             handler=fn,
             risk=risk,
+            category=category,
         )
         return fn
 

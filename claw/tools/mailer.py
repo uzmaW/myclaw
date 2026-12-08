@@ -35,6 +35,7 @@ from .base import ToolContext, ToolResult, tool
         },
         "required": ["to", "subject", "body"],
     },
+    category="Mail",
 )
 def send_email(ctx: ToolContext, to: str = "", subject: str = "", body: str = "") -> ToolResult:
     recipients = [addr.strip() for addr in (to or "").split(",") if addr.strip()]
