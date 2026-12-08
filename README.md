@@ -81,10 +81,22 @@ npm run dev                    # Development mode with hot reload
 npm run tauri build           # Build standalone executables
 ```
 
-**Built executables** (in `src-tauri/target/release/bundle/`):
-- **Linux**: `appimage/MCP Desktop_0.1.0_amd64.AppImage` (~87 MB)
-- **Debian/Ubuntu**: `deb/MCP Desktop_0.1.0_amd64.deb` (~2.5 MB)
-- **RHEL/Fedora**: `rpm/MCP Desktop-0.1.0-1.x86_64.rpm` (~2.5 MB)
+**✅ Built executables** (successfully compiled, in `src-tauri/target/release/bundle/`):
+- **Linux**: `appimage/MCP Desktop_0.1.0_amd64.AppImage` (~87 MB) ✅ Ready
+- **Debian/Ubuntu**: `deb/MCP Desktop_0.1.0_amd64.deb` (~2.5 MB) ✅ Ready
+- **RHEL/Fedora**: `rpm/MCP Desktop-0.1.0-1.x86_64.rpm` (~2.5 MB) ✅ Ready
+
+**Installation (Linux):**
+```bash
+# AppImage (portable, no installation needed)
+./src-tauri/target/release/bundle/appimage/MCP\ Desktop_0.1.0_amd64.AppImage
+
+# Debian/Ubuntu
+sudo dpkg -i src-tauri/target/release/bundle/deb/MCP\ Desktop_0.1.0_amd64.deb
+
+# RHEL/Fedora
+sudo rpm -i src-tauri/target/release/bundle/rpm/MCP\ Desktop-0.1.0-1.x86_64.rpm
+```
 
 **CLI binary** (headless automation):
 ```bash
@@ -152,8 +164,11 @@ Browse and manage 29 registered tools: file I/O, data processing, PDF extraction
 </td>
 </tr>
 <tr>
-<td colspan="2" align="center">
-<img src="docs/screenshots/claw-main.png" alt="CLAW Main Dashboard" width="90%">
+<td align="center">
+<img src="docs/screenshots/claw-main.png" alt="CLAW Main Dashboard" width="95%">
+</td>
+<td align="center">
+<img src="docs/screenshots/claw-tools.png" alt="CLAW Tools Explorer" width="95%">
 </td>
 </tr>
 </table>
