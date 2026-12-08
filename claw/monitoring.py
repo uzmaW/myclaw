@@ -21,10 +21,19 @@ except ImportError:
 try:
     import sentry_sdk
     from sentry_sdk.integrations.fastapi import FastApiIntegration
-    from sentry_sdk.integrations.sqlalchemy import SqlalchemyIntegration
     SENTRY_AVAILABLE = True
+    
+    # SQLAlchemy integration is optional
+    try:
+        from sentry_sdk.integrations.sqlalchemy import SqlalchemyIntegration
+        SQLALCHEMY_INTEGRATION_AVAILABLE = True
+    except (ImportError, Exception):
+        SQLALCHEMY_INTEGRATION_AVAILABLE = False
+        SqlalchemyIntegration = None
 except ImportError:
     SENTRY_AVAILABLE = False
+    SQLALCHEMY_INTEGRATION_AVAILABLE = False
+    SqlalchemyIntegration = None
 
 
 # Prometheus Metrics
@@ -112,13 +121,14 @@ def init_sentry():
     if not sentry_dsn:
         return
     
+    integrations = [FastApiIntegration()]
+    if SQLALCHEMY_INTEGRATION_AVAILABLE:
+        integrations.append(SqlalchemyIntegration())
+    
     sentry_sdk.init(
         dsn=sentry_dsn,
         environment=os.getenv("ENVIRONMENT", "production"),
-        integrations=[
-            FastApiIntegration(),
-            SqlalchemyIntegration(),
-        ],
+        integrations=integrations,
         traces_sample_rate=0.1,  # 10% of transactions
         profiles_sample_rate=0.1,  # 10% of transactions
     )
