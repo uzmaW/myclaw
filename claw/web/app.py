@@ -324,6 +324,7 @@ async def api_skills() -> list[dict[str, Any]]:
             "description": s.description,
             "triggers": s.triggers,
             "always": s.always,
+            "category": s.category,
         }
         for s in load_skills()
     ]
@@ -336,6 +337,7 @@ async def api_tools() -> list[dict[str, Any]]:
             "name": t.name,
             "description": t.description,
             "risk": t.risk,
+            "category": t.category,
             "parameters": t.parameters,
         }
         for t in get_tools()

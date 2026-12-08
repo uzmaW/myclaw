@@ -100,6 +100,7 @@ def _frame_summary(df: pd.DataFrame) -> str:
         },
         "required": ["path"],
     },
+    category="Data",
 )
 def profile_csv(ctx: ToolContext, path: str, sheet: str | int | None = None) -> ToolResult:
     target, df = load_frame(ctx, path, sheet)
@@ -155,6 +156,7 @@ def profile_csv(ctx: ToolContext, path: str, sheet: str | int | None = None) -> 
         },
         "required": ["path", "sql"],
     },
+    category="Data",
 )
 def query_data(ctx: ToolContext, path: str, sql: str, sheet: str | int | None = None) -> ToolResult:
     import duckdb
@@ -202,6 +204,7 @@ def query_data(ctx: ToolContext, path: str, sql: str, sheet: str | int | None = 
         },
         "required": ["path", "to"],
     },
+    category="Data",
 )
 def convert_data(ctx: ToolContext, path: str, to: str, output: str | None = None) -> ToolResult:
     target, df = load_frame(ctx, path)
@@ -241,6 +244,7 @@ def convert_data(ctx: ToolContext, path: str, to: str, output: str | None = None
         },
         "required": ["path"],
     },
+    category="Data",
 )
 def make_chart(
     ctx: ToolContext,

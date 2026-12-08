@@ -119,6 +119,7 @@ def _result(payload: dict[str, Any]) -> ToolResult:
         },
         "required": [],
     },
+    category="Stockroom",
 )
 async def stockroom_summary(
     ctx: ToolContext, year: int | None = None, months: int = 12
@@ -139,6 +140,7 @@ async def stockroom_summary(
         },
         "required": [],
     },
+    category="Stockroom",
 )
 async def stockroom_list_orders(ctx: ToolContext, limit: int = 20) -> ToolResult:
     return _result(await _client(ctx).get("/api/orders", params={"limit": limit}))
@@ -161,6 +163,7 @@ async def stockroom_list_orders(ctx: ToolContext, limit: int = 20) -> ToolResult
         },
         "required": ["customer", "total_cents"],
     },
+    category="Stockroom",
 )
 async def stockroom_create_order(
     ctx: ToolContext,
@@ -200,6 +203,7 @@ async def stockroom_create_order(
         },
         "required": ["csv"],
     },
+    category="Stockroom",
 )
 async def stockroom_import_csv(ctx: ToolContext, csv: str) -> ToolResult:
     return _result(await _client(ctx).post("/api/imports", {"csv": csv}))
@@ -213,6 +217,7 @@ async def stockroom_import_csv(ctx: ToolContext, csv: str) -> ToolResult:
         "properties": {"import_id": {"type": "string", "minLength": 1}},
         "required": ["import_id"],
     },
+    category="Stockroom",
 )
 async def stockroom_import_status(ctx: ToolContext, import_id: str) -> ToolResult:
     return _result(await _client(ctx).get(f"/api/imports/{import_id}"))
@@ -229,6 +234,7 @@ async def stockroom_import_status(ctx: ToolContext, import_id: str) -> ToolResul
         },
         "required": [],
     },
+    category="Stockroom",
 )
 async def stockroom_start_report(
     ctx: ToolContext, year: int | None = None, months: int = 12
@@ -247,6 +253,7 @@ async def stockroom_start_report(
         "properties": {"run_id": {"type": "string", "minLength": 1}},
         "required": ["run_id"],
     },
+    category="Stockroom",
 )
 async def stockroom_report_status(ctx: ToolContext, run_id: str) -> ToolResult:
     return _result(await _client(ctx).get(f"/api/reports/{run_id}"))
@@ -262,6 +269,7 @@ async def stockroom_report_status(ctx: ToolContext, run_id: str) -> ToolResult:
         },
         "required": [],
     },
+    category="Stockroom",
 )
 async def stockroom_recent_events(ctx: ToolContext, limit: int = 20) -> ToolResult:
     return _result(await _client(ctx).get("/api/events", params={"limit": limit}))

@@ -45,6 +45,7 @@ from .base import ToolContext, ToolResult, tool
         },
         "required": ["agent", "task"],
     },
+    category="Delegation",
 )
 async def delegate(
     ctx: ToolContext,

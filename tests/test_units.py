@@ -96,6 +96,25 @@ def test_tool_schemas_are_openai_compatible():
         json.dumps(schema)
 
 
+def test_all_tools_have_categories():
+    load_all_tools()
+    for name, tool in REGISTRY.items():
+        assert hasattr(tool, "category"), f"Tool {name} missing category field"
+        assert isinstance(tool.category, str) and tool.category, f"Tool {name} has invalid category"
+    # Verify expected categories exist
+    categories = {tool.category for tool in REGISTRY.values()}
+    expected = {"Files", "Data", "PDF", "Execution", "Forecasting", "RAG", "Memory", 
+                "Mail", "Database", "Sessions", "Delegation", "Stockroom"}
+    assert expected.issubset(categories), f"Missing expected categories. Have: {categories}"
+
+
+def test_all_skills_have_categories():
+    skills = load_skills()
+    for skill in skills:
+        assert hasattr(skill, "category"), f"Skill {skill.name} missing category field"
+        assert isinstance(skill.category, str) and skill.category, f"Skill {skill.name} has invalid category"
+
+
 def test_unknown_tool_returns_error(ctx: ToolContext):
     import asyncio
 
