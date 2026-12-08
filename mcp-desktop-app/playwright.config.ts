@@ -1,18 +1,11 @@
 import { defineConfig } from "@playwright/test";
-import fs from "node:fs/promises";
-import path from "node:path";
 
 process.env.PLAYWRIGHT_BROWSERS_PATH ||= "0";
-
-const videosDir = path.resolve(__dirname, "videos");
 
 export default defineConfig({
   testDir: "./e2e",
   outputDir: "test-results",
-  globalSetup: async () => {
-    await fs.rm(videosDir, { recursive: true, force: true });
-    await fs.mkdir(videosDir, { recursive: true });
-  },
+  globalSetup: "./e2e/global-setup.ts",
   timeout: 60_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,

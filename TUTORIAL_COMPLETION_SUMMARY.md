@@ -171,7 +171,7 @@ psql $DATABASE_URL -c "SELECT * FROM pg_extension WHERE extname = 'vector';"
 ```bash
 # Create Hyperdrive config
 npx wrangler hyperdrive create stockroom-neon \
-  --connection-string="postgresql://NEON_USER:PASSWORD@HOST/claw?sslmode=require"
+  --connection-string="postgresql://USER:PASSWORD@HOST/DATABASE?sslmode=require"
 
 # Copy ID into wrangler.jsonc
 # Replace "REPLACE_WITH_HYPERDRIVE_ID" with actual ID

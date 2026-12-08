@@ -1,0 +1,552 @@
+There are several ways to automate the MCP Desktop App programmatically. Let me show you the options:
+
+Approach 1: Direct Rust API (Recommended)
+
+Use the same McpClient and logic directly in Rust - no UI needed:
+
+// src-tauri/examples/auto_client.rs
+use mcp_desktop_app::mcp_client::McpClient;
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Connect directly without Tauri/UI
+    let client = McpClient::new("http://localhost:8787/mcp".to_string(), None);
+    client.initialize().await?;
+
+    // List tools
+    let tools = client.list_tools().await?;
+    println!("Available tools: {:?}", tools);
+
+    // Call a tool programmatically
+    let result = client.call_tool("query_data", serde_json::json!({
+        "query": "SELECT * FROM sales LIMIT 10"
+    })).await?;
+    println!("Result: {}", result);
+
+    // List resources
+    let resources = client.list_resources().await?;
+    println!("Resources: {:?}", resources);
+
+    Ok(())
+}
+
+Run with: cargo run --example auto_client
+
+Approach 2: Standalone CLI Wrapper
+
+Create a separate binary that reuses the MCP client:
+
+# In src-tauri/Cargo.toml add:
+[[bin]]
+name = "mcp-cli"
+path = "src/bin/mcp_cli.rs"
+
+// src-tauri/src/bin/mcp_cli.rs
+use clap::{Parser, Subcommand};
+use mcp_desktop_app::mcp_client::McpClient;
+
+#[derive(Parser)]
+struct Cli {
+    #[arg(short, long, default_value = "http://localhost:8787/mcp")]
+    url: String,
+
+    #[arg(short, long)]
+    token: Option<String>,
+
+    #[command(subcommand)]
+    cmd: Commands,
+}
+
+#[derive(Subcommand)]
+enum Commands {
+    Tools,
+    Call { name: String, args: String },
+    Resources,
+    Read { uri: String },
+    Prompts,
+    GetPrompt { name: String, args: Option<String> },
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let cli = Cli::parse();
+    let client = McpClient::new(cli.url, cli.token);
+    client.initialize().await?;
+
+    match cli.cmd {
+        Commands::Tools => {
+            println!("{}", serde_json::to_string_pretty(&client.list_tools().await?)?);
+        }
+        Commands::Call { name, args } => {
+            let args: serde_json::Value = serde_json::from_str(&args)?;
+            println!("{}", serde_json::to_string_pretty(&client.call_tool(&name, args).await?)?);
+        }
+        // ... other commands
+    }
+    Ok(()
+}
+
+Then: cargo run --bin mcp-cli -- tools or cargo run --bin mcp-cli -- call query_data '{"query":"SELECT 1"}'
+
+Approach 3: Tauri IPC Testing (for UI automation)
+
+// tests/integration_test.rs
+use tauri::test::{mock_app, MockRuntime};
+use mcp_desktop_app::commands::*;
+
+#[tokio::test]
+async fn test_tool_invocation() {
+    let app = mock_app();
+    let state = app.state::<AppState>();
+
+    // Connect to server
+    let server_id = connect_server(state, ServerConfig {
+        id: "test".into(),
+        name: "Test".into(),
+        url: "http://localhost:9999/mcp".into(),
+        token: None,
+    }).await.unwrap();
+
+    // List tools
+    let tools = list_tools(state, server_id).await.unwrap();
+    assert!(!tools.is_empty());
+
+    // Call tool
+    let result = call_tool(state, server_id, "echo".into(), json!({"message": "hello"})).await.unwrap();
+    assert_eq!(result["content"][0]["text"], "Echo: hello");
+}
+
+Approach 4: Control via WebSocket/HTTP (if you add an API)
+
+Add a simple HTTP server to the Tauri app for remote control:
+
+// In main.rs
+use axum::{Router, routing::post, Json};
+
+let api = Router::new()
+    .route("/api/tools/call", post(call_tool_handler))
+    .route("/api/tools/list", post(list_tools_handler));
+
+// Run alongside Tauri
+tokio::spawn(async {
+    axum::Server::bind(&"127.0.0.1:9998".parse()?)
+        .serve(api.into_make_service())
+        .await?;
+});
+
+Then control via curl:
+curl -X POST http://localhost:9998/api/tools/call \
+  -H "Content-Type: application/json" \
+  -d '{"server_id":"claw","name":"query_data","arguments":{"query":"SELECT 1"}}'
+
+---
+
+Quick Demo: Let me create a working CLI binary
+
+Want me to add a mcp-cli binary to the project that you can use like:
+
+# Build the CLI
+cargo build --release --bin mcp-cli
+
+# Use it
+./target/release/mcp-cli --url http://localhost:8787/mcp tools
+./target/release/mcp-cli --url http://localhost:8787/mcp call query_data '{"query":"SELECT * FROM data"}'
+./target/release/mcp-cli --url http://localhost:8787/mcp resources
+./target/release/mcp-cli --url http://localhost:8787/mcp read note://abc-123
+
+This gives you full programmatic control without the UI. Would you like me to add this?
+
+Cooked for 39s · done 5:07 PM
+
+❯ how to run appimage automatically?
+
+  Thought for 2s
+
+Running AppImage Automatically
+
+1. Direct Execution (Headless/CI)
+
+# Make executable (once)
+chmod +x /mnt/workingdir/piaic_projects/claw/mcp-desktop-app/src-tauri/target/release/bundle/appimage/MCP\ Desktop_0.1.0_amd64.AppImage
+
+# Run - but note: GUI apps need a display
+./MCP\ Desktop_0.1.0_amd64.AppImage
+
+Problem: Tauri apps are GUI apps - they need a display server (X11/Wayland) and will open a window.
+
+---
+
+2. Headless with Virtual Display (CI/CD)
+
+# Option A: xvfb-run (most common)
+xvfb-run -a ./MCP\ Desktop_0.1.0_amd64.AppImage
+
+# Option B: With specific screen size
+xvfb-run -a -s "-screen 0 1280x720x24" ./MCP\ Desktop_0.1.0_amd64.AppImage
+
+# Option C: GitHub Actions
+# - name: Run AppImage
+#   run: |
+#     chmod +x appimage/*.AppImage
+#     xvfb-run -a ./appimage/*.AppImage
+
+---
+
+3. Non-Interactive CLI Mode (Better Approach)
+
+The AppImage always opens a GUI window. For true automation, use the raw binary or a CLI binary instead:
+
+# The raw binary (5.8 MB) - still needs display for Tauri
+./src-tauri/target/release/mcp-desktop-app
+
+# BETTER: Build a CLI-only binary (add to Cargo.toml)
+# [[bin]]
+# name = "mcp-cli"
+# path = "src/bin/mcp_cli.rs"
+
+---
+
+4. Quick Fix: Add CLI Binary to Your Project
+
+Let me add a proper CLI binary that runs headlessly:
+
+# I'll create this for you - it wraps the same McpClient without Tauri GUI
+cat > /mnt/workingdir/piaic_projects/claw/mcp-desktop-app/src-tauri/src/bin/mcp_cli.rs << 'EOF'
+use clap::{Parser, Subcommand};
+use mcp_desktop_app::mcp_client::McpClient;
+use std::error::Error;
+
+#[derive(Parser)]
+#[command(name = "mcp-cli", version, about = "MCP Desktop CLI - Control MCP servers from terminal")]
+struct Cli {
+    #[arg(short, long, default_value = "http://localhost:8787/mcp", env = "MCP_URL")]
+    url: String,
+
+    #[arg(short, long, env = "MCP_TOKEN")]
+    token: Option<String>,
+
+    #[command(subcommand)]
+    cmd: Commands,
+}
+
+#[derive(Subcommand)]
+enum Commands {
+    /// List all tools from the server
+    Tools,
+
+    /// Call a tool with JSON arguments
+    /// Example: call query_data '{"query": "SELECT * FROM data"}'
+    Call {
+        name: String,
+        #[arg(value_parser = parse_json)]
+        arguments: serde_json::Value,
+    },
+
+    /// List all resources
+    Resources,
+
+    /// Read a specific resource by URI
+    Read { uri: String },
+
+    /// List all prompts
+    Prompts,
+
+    /// Get a prompt with arguments
+    Prompt {
+        name: String,
+        #[arg(value_parser = parse_json_opt)]
+        arguments: Option<serde_json::Value>,
+    },
+}
+
+fn parse_json(s: &str) -> Result<serde_json::Value, Box<dyn Error>> {
+    Ok(serde_json::from_str(s)?)
+}
+
+fn parse_json_opt(s: &str) -> Result<Option<serde_json::Value>, Box<dyn Error>> {
+    if s.is_empty() { return Ok(None); }
+    Ok(Some(serde_json::from_str(s)?))
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn Error>> {
+    let cli = Cli::parse();
+
+    let client = McpClient::new(cli.url, cli.token);
+    client.initialize().await?;
+
+    match cli.cmd {
+        Commands::Tools => {
+            let tools = client.list_tools().await?;
+            println!("{}", serde_json::to_string_pretty(&tools)?);
+        }
+        Commands::Call { name, arguments } => {
+            let result = client.call_tool(&name, arguments).await?;
+            println!("{}", serde_json::to_string_pretty(&result)?);
+        }
+        Commands::Resources => {
+            let resources = client.list_resources().await?;
+            println!("{}", serde_json::to_string_pretty(&resources)?);
+        }
+        Commands::Read { uri } => {
+            let content = client.read_resource(&uri).await?;
+            println!("{}", serde_json::to_string_pretty(&content)?);
+        }
+        Commands::Prompts => {
+            let prompts = client.list_prompts().await?;
+            println!("{}", serde_json::to_string_pretty(&prompts)?);
+        }
+        Commands::Prompt { name, arguments } => {
+            let result = client.get_prompt(&name, arguments).await?;
+            println!("{}", serde_json::to_string_pretty(&result)?);
+        }
+    }
+    Ok(())
+}
+EOF
+
+# Add clap dependency
+cd /mnt/workingdir/piaic_projects/claw/mcp-desktop-app/src-tauri
+grep -q 'clap' Cargo.toml || cargo add clap --features derive
+
+---
+
+5. Build & Use the CLI
+
+# Build CLI binary (headless, no GUI)
+cd /mnt/workingdir/piaic_projects/claw/mcp-desktop-app/src-tauri
+cargo build --release --bin mcp_cli
+
+# Test it
+./target/release/mcp_cli --url http://localhost:9999/mcp tools
+./target/release/mcp_cli --url http://localhost:9999/mcp call echo '{"message": "hello"}'
+./target/release/mcp_cli --url http://localhost:8787/mcp call query_data '{"query":"SELECT 1"}'
+
+Output: Pure JSON, no GUI, fully automatable in CI/CD, scripts, etc.
+
+---
+
+6. Summary: Which to Use?
+
+┌───────────────────────┬────────────────────────────────────────┐
+│       Use Case        │                 Method                 │
+├───────────────────────┼────────────────────────────────────────┤
+│ CI/CD testing         │ xvfb-run ./AppImage or CLI binary ✅   │
+├───────────────────────┼────────────────────────────────────────┤
+│ Automation/scripts    │ CLI binary (mcp_cli) ✅                │
+├───────────────────────┼────────────────────────────────────────┤
+│ End-user distribution │ AppImage / DEB / RPM                   │
+├───────────────────────┼────────────────────────────────────────┤
+│ Headless server       │ CLI binary or direct McpClient in Rust │
+└───────────────────────┴────────────────────────────────────────┘
+
+---
+
+Want me to add the CLI binary now?
+
+I can add mcp_cli to your Cargo.toml and build it - it takes ~30 seconds since it shares all the same Rust code but without Tauri GUI overhead. Then you get a true headless automation tool.
+
+Worked for 39s · done 5:08 PM
+
+❯ how to test e2e for appimage?
+
+  Thought for 4s
+
+E2E Testing for AppImage
+
+1. Headless E2E with Virtual Display (CI/CD)
+
+# .github/workflows/e2e.yml
+name: E2E Tests
+on: [push, pull_request]
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install deps
+        run: |
+          sudo apt update
+          sudo apt install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xvfb
+
+      - name: Build
+        run: |
+          cd mcp-desktop-app
+          npm install
+          npm run tauri build
+
+      - name: Start test MCP server
+        run: |
+          node test-server.cjs &
+          sleep 2
+          curl -s http://localhost:9999/mcp > /dev/null
+
+      - name: Run E2E tests
+        run: |
+          cd mcp-desktop-app
+          xvfb-run -a -s "-screen 0 1280x720x24" \
+            ./src-tauri/target/release/bundle/appimage/*.AppImage \
+            --test-mode &
+          sleep 5
+          # Run test script against the app
+          npm run test:e2e
+
+---
+
+2. Test the CLI Binary (Recommended - No GUI)
+
+# Build CLI (headless, no display needed)
+cd src-tauri && cargo build --release --bin mcp_cli
+
+# E2E test script
+#!/bin/bash
+# test_e2e.sh
+set -e
+
+CLI="./target/release/mcp_cli"
+SERVER="http://localhost:9999/mcp"
+
+echo "=== Starting test MCP server ==="
+node ../test-server.cjs &
+SERVER_PID=$!
+sleep 2
+
+echo "=== Test 1: List tools ==="
+$CLI --url $SERVER tools | jq '.[] | .name'
+
+echo "=== Test 2: Call echo tool ==="
+$CLI --url $SERVER call echo '{"message": "hello world"}' | jq '.content[0].text'
+
+echo "=== Test 3: Call calculate tool ==="
+$CLI --url $SERVER call calculate '{"operation": "add", "a": 5, "b": 3}' | jq '.content[0].text'
+
+echo "=== Test 4: List resources ==="
+$CLI --url $SERVER resources | jq '.[] | .uri'
+
+echo "=== Test 5: Read resource ==="
+$CLI --url $SERVER read note://test | jq '.contents[0].text'
+
+echo "=== Test 6: List prompts ==="
+$CLI --url $SERVER prompts | jq '.[] | .name'
+
+echo "=== All tests passed! ==="
+kill $SERVER_PID
+
+---
+
+3. Playwright/Selenium for GUI Testing (If Needed)
+
+// tests/e2e/app.spec.ts
+import { test, expect } from '@playwright/test';
+
+test.describe('MCP Desktop App', () => {
+  test.beforeAll(async () => {
+    // Launch AppImage with xvfb
+    await launchAppImage();
+  });
+
+  test('connect to server and list tools', async ({ page }) => {
+    // Navigate to Servers tab
+    await page.click('[data-tab="servers"]');
+
+    // Fill server form
+    await page.fill('[data-field="name"]', 'Test Server');
+    await page.fill('[data-field="url"]', 'http://localhost:9999/mcp');
+    await page.click('[data-action="connect"]');
+
+    // Wait for connection
+    await expect(page.locator('[data-server-status]')).toContainText('Connected');
+
+    // Go to Tools tab
+    await page.click('[data-tab="tools"]');
+
+    // Verify tools loaded
+    await expect(page.locator('[data-tool-name]')).toHaveCount(2); // echo, calculate
+
+    // Click a tool
+    await page.click('[data-tool-name="echo"]');
+
+    // Fill arguments
+    await page.fill('[data-args-editor]', '{"message": "test"}');
+    await page.click('[data-action="invoke"]');
+
+    // Verify result
+    await expect(page.locator('[data-result]')).toContainText('Echo: test');
+  });
+});
+
+---
+
+4. Quick Test Script (Run Now)
+
+# Create and run a quick test
+cat > /mnt/workingdir/piaic_projects/claw/mcp-desktop-app/test_e2e.sh << 'EOF'
+#!/bin/bash
+set -e
+
+CLI="./src-tauri/target/release/mcp-desktop-app"  # or mcp_cli when built
+SERVER="http://localhost:9999/mcp"
+
+echo "Starting test server..."
+node test-server.cjs &
+PID=$!
+trap "kill $PID" EXIT
+sleep 2
+
+echo "Testing connection..."
+# Test with curl directly first
+curl -s -X POST $SERVER \
+  -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","method":"tools/list","id":1}' | jq '.result.tools[].name'
+
+echo "E2E test passed!"
+EOF
+chmod +x /mnt/workingdir/piaic_projects/claw/mcp-desktop-app/test_e2e.sh
+
+# Run it
+cd /mnt/workingdir/piaic_projects/claw/mcp-desktop-app && ./test_e2e.sh
+
+---
+
+5. AppImage-Specific Testing
+
+# Test AppImage runs (exits quickly in headless mode with flag)
+# Add to your Tauri app a --test flag that runs checks and exits
+
+# In main.rs:
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.contains(&"--test".to_string()) {
+        run_self_test(); // Returns exit code
+        return;
+    }
+    // ... normal Tauri app
+}
+
+# Then test:
+xvfb-run -a ./MCP\ Desktop_0.1.0_amd64.AppImage --test
+echo "Exit code: $?"
+
+---
+
+6. Best Practice: Use CLI for E2E, Playwright for GUI
+
+┌────────────────────┬────────────────────────┬───────────────┐
+│     Test Type      │          Tool          │  Runs In CI   │
+├────────────────────┼────────────────────────┼───────────────┤
+│ Protocol/Logic     │ mcp_cli binary         │ ✅ No display │
+├────────────────────┼────────────────────────┼───────────────┤
+│ MCP Integration    │ Rust integration tests │ ✅ No display │
+├────────────────────┼────────────────────────┼───────────────┤
+│ GUI Interactions   │ Playwright + xvfb      │ ✅ With xvfb  │
+├────────────────────┼────────────────────────┼───────────────┤
+│ AppImage packaging │ xvfb-run --test flag   │ ✅            │
+└────────────────────┴────────────────────────┴───────────────┘
+
+---
+

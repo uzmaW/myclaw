@@ -35,7 +35,7 @@
     {
       "binding": "NEON",
       "id": "b54056ab3954426ebc496ba829865dbb",
-      "localConnectionString": "postgresql://NEON_USER:NEON_PASSWORD@NEON_HOST/claw?sslmode=require"
+      "localConnectionString": "postgresql://NEON_USER:YOUR_NEW_NEON_PASSWORD@NEON_HOST/claw?sslmode=require"
     }
   ],
   "durable_objects": {
