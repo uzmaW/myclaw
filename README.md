@@ -20,6 +20,7 @@ Built on the three-tier stack:
 ┌ docker compose ───────────────────────────────────────────────────────────┐
 │                                                                            │
 │  claw        FastAPI + rich CLI  :8787   agent loop, web UI, uploads       │
+│  mcp         MCP Server                 :8787/mcp  29 tools via MCP      │
 │    │                                                                      │
 │    ├── llm        llama.cpp server  :8085  local GGUF chat model (--jinja) │
 │    ├── llm-embed  llama.cpp server  :8086  sentence-transformer-mini 384-d │
@@ -29,7 +30,19 @@ Built on the three-tier stack:
 └────────────────────────────────────────────────────────────────────────────┘
 ```
 
+## Ecosystem Components
+
+| Component | Language | Description | MCP Endpoint |
+|-----------|----------|-------------|--------------|
+| **CLAW (Python)** | Python | Local-first AI agent with 29 tools, skills, memory | `http://localhost:8787/mcp` |
+| **MCP Desktop App** | Rust + React (Tauri) | Universal desktop client for ANY MCP server | Connects to any MCP server |
+| **mcp-server-rust** | Rust | Production MCP server with pgvector, multi-tenancy | Standalone or embedded |
+| **services/stockroom** | TypeScript (Cloudflare Workers) | Multi-tenant SaaS MCP service | `https://stockroom-sales.meenathemes.workers.dev/mcp` |
+| **learn-mcp** | TypeScript | Tutorial: Building MCP servers on Cloudflare Workers | Step-by-step guide |
+
 ## Quickstart
+
+### CLAW (Main Agent)
 
 ```bash
 cp .env.example .env          # then edit CLAW_MODEL_DIR / CLAW_MODEL if needed
@@ -58,7 +71,79 @@ python3 tests/e2e_chat.py "grand total revenue by region"        # streams NDJSO
 python3 tests/e2e_chat.py "run ls -la" --answer-requests allow    # approve at runtime
 ```
 
-## Using it
+### MCP Desktop App (Universal Client)
+
+```bash
+cd mcp-desktop-app
+npm install
+npm run dev                    # Development mode with hot reload
+# OR
+npm run tauri build           # Build standalone executables
+```
+
+**Built executables** (in `src-tauri/target/release/bundle/`):
+- **Linux**: `appimage/MCP Desktop_0.1.0_amd64.AppImage` (~87 MB)
+- **Debian/Ubuntu**: `deb/MCP Desktop_0.1.0_amd64.deb` (~2.5 MB)
+- **RHEL/Fedora**: `rpm/MCP Desktop-0.1.0-1.x86_64.rpm` (~2.5 MB)
+
+**CLI binary** (headless automation):
+```bash
+./src-tauri/target/release/mcp_cli --url http://localhost:8787/mcp tools
+./src-tauri/target/release/mcp_cli --url http://localhost:8787/mcp call query_data '{"query":"SELECT * FROM data"}'
+```
+
+**Features:**
+- Multi-server connection management
+- Tool browser with interactive JSON argument forms
+- Resource browser (`note://`, `skill://`, `ui://`)
+- Prompt browser with argument support
+- RPC log with request/response debugging
+- Works with CLAW, Stockroom, any MCP 2026-07-28 server
+
+### mcp-server-rust (Production MCP Server)
+
+```bash
+cd mcp-server-rust
+./build.sh
+# or
+cargo build --release
+```
+
+Features:
+- MCP 2026-07-28 protocol compliance
+- Semantic search with pgvector
+- Multi-tenancy with tenant isolation
+- D1 database support
+- Production-ready TypeScript types
+
+### services/stockroom (Cloudflare SaaS)
+
+```bash
+cd services/stockroom
+npm install
+npm run deploy
+```
+
+Production deployment: `https://stockroom-sales.meenathemes.workers.dev/mcp`
+
+Features:
+- OAuth 2.0 authentication (Better Auth)
+- Company/user/role RBAC
+- D1 database, Durable Objects, Queues, Workflows
+- 15 MCP tools for sales operations
+- Metered billing (Stripe)
+
+### learn-mcp (Tutorial)
+
+```bash
+cd /mnt/workingdir/piaic_projects/learn-mcp
+# Follow step-by-step tutorials
+```
+
+Step-by-step guide to building MCP servers on Cloudflare Workers.
+See [learn-mcp/README.md](../learn-mcp/README.md)
+
+## Using CLAW
 
 Upload a CSV/PDF in the left panel (auto-ingested into the vector store), then ask:
 
@@ -73,6 +158,16 @@ Upload a CSV/PDF in the left panel (auto-ingested into the vector store), then a
 **Approval gates:** `run_shell`, `delete_file`, `rag_forget` are `privileged` — the web UI pops
 an allow/deny dialog, the CLI prompts, and a denial is reported back to the model as
 `The user denied this action`.
+
+### Connecting MCP Desktop App to CLAW
+
+1. Start CLAW: `docker compose up -d`
+2. Launch MCP Desktop App: `cd mcp-desktop-app && npm run dev`
+3. In App → Servers tab → Add:
+   - **Name**: `CLAW`
+   - **URL**: `http://localhost:8787/mcp`
+   - Click **Connect**
+4. Explore 29 tools, resources, prompts
 
 ## Configuration (`.env`, all `CLAW_*`)
 
@@ -120,6 +215,30 @@ docker compose exec claw python -m compileall -q claw
 
 `tests/e2e_chat.py` drives the real stack (model + DB) end to end.
 
+### MCP Desktop App Tests
+
+```bash
+cd mcp-desktop-app
+npm test                              # Frontend tests (Vitest)
+cd src-tauri && cargo test            # Rust backend tests
+npm run test:e2e                      # Playwright E2E tests
+```
+
+## Release Process
+
+Automated via GitHub Actions:
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+# GitHub Actions:
+# 1. Builds MCP Desktop App (Linux)
+# 2. Creates AppImage, DEB, RPM
+# 3. Creates GitHub Release with all artifacts
+```
+
+See [GitHub Releases](https://github.com/uzmaW/myclaw/releases) for downloads.
+
 ## Layout
 
 ```
@@ -137,12 +256,54 @@ claw/
   skills/*.md          workflow skills
   cli.py               rich REPL
   web/                 FastAPI (NDJSON streaming) + single-file web UI
+  mcp_server.py        FastMCP server exposing 29 tools via MCP protocol
 emailer/               Go SMTP sender for the send_email tool (stdlib only)
 scripts/init-db.sql    pgvector schema
 tests/                 unit tests + e2e client
 tools/demo/            demo tooling: warmup, Playwright recorder, MP4 polisher
 tmp/                   scratch for the demo run (raw WebM, frames, logs) — git-ignored
 data/                  workspace: uploads/, outputs/
+
+mcp-desktop-app/       Tauri + React desktop MCP client
+  src/                 React frontend (App.tsx, App.css, main.tsx)
+  src-tauri/           Rust backend
+    src/
+      main.rs          Tauri entry point
+      commands.rs      Tauri IPC handlers (7 async commands)
+      mcp_client.rs    MCP HTTP client (reqwest)
+      types.rs         MCP protocol types
+    Cargo.toml         Rust dependencies
+    tauri.conf.json    Tauri configuration
+  package.json         npm dependencies + scripts
+  vite.config.ts       Vite bundler config
+  playwright.config.ts E2E test config
+  github/workflows/    CI/CD workflows (release.yml)
+
+mcp-server-rust/       Production MCP server (Rust)
+  src/
+    main.rs            MCP server entry point
+    tools.rs           MCP tool implementations
+    semantic_search.rs pgvector integration
+    auth.rs            Authentication
+    tenant.rs          Multi-tenancy
+  migrations/          SQL schema migrations
+  build.sh             Build script
+
+services/stockroom/    Multi-tenant SaaS MCP (Cloudflare Workers)
+  src/
+    mcp.ts             MCP server with 15 sales tools
+    auth.ts            Better Auth integration
+    db.ts              D1 database
+    durable.ts         Durable Objects
+    ui.ts              MCP Apps widgets
+    semantic-search.ts Vector search
+  wrangler.jsonc       Cloudflare Workers config
+
+learn-mcp/             MCP tutorial (Cloudflare Workers)
+  step-*/              Step-by-step tutorials
+  step-03/             Resources & Prompts (implemented)
+  ...
+  step-21/             Capstone project
 ```
 
 ## Troubleshooting
@@ -159,6 +320,12 @@ data/                  workspace: uploads/, outputs/
 * **Wrong port already bound** — 5433–5435 and 11434 may already be in use on this box; the
   defaults here are 5436/8085/8086/8787.
 
+### MCP Desktop App
+
+* **Build fails: `Package gdk-3.0 was not found`** — Install GTK: `sudo apt install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf`
+* **AppImage doesn't run** — Use `xvfb-run -a ./AppImage` for headless CI
+* **Can't connect to server** — Ensure server is running, URL includes `/mcp`, check CORS
+
 ## Security notes
 
 * Tools resolve paths against `data/` and reject anything that escapes the workspace.
@@ -168,3 +335,16 @@ data/                  workspace: uploads/, outputs/
   system prompt forbids storing secrets, and every entry can be deleted from `/memory` (CLI) or
   the web memory panel.
 * Everything is local: no outbound calls except to services on this machine.
+* **MCP Desktop App**: Rust memory safety, Tauri security sandbox (no Node.js), CSP, Bearer token support
+* **Stockroom**: OAuth 2.0, RBAC, row-level security, tenant isolation, rate limiting
+
+## CI/CD
+
+| Pipeline | Trigger | Artifacts |
+|----------|---------|-----------|
+| Release | Tag push (`v*`) | AppImage, DEB, RPM |
+| Tests | PR/Push | Test results, coverage |
+
+## License
+
+MIT
