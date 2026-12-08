@@ -133,6 +133,157 @@ Features:
 - 15 MCP tools for sales operations
 - Metered billing (Stripe)
 
+## Screenshots
+
+### CLAW — Web UI
+
+The CLAW interface provides a rich, interactive experience for managing AI assistant sessions, tools, skills, and long-term memory.
+
+<div align="center">
+<table>
+<tr>
+<td width="50%">
+<strong>🔵 Main Dashboard</strong><br><br>
+Central hub with real-time agent interactions, session management, and tool execution.
+</td>
+<td width="50%">
+<strong>🛠️ Tools Explorer</strong><br><br>
+Browse and manage 29 registered tools: file I/O, data processing, PDF extraction, Python execution, shell commands, RAG search, memory management, and more.
+</td>
+</tr>
+<tr>
+<td colspan="2" align="center">
+<img src="docs/screenshots/claw-main.png" alt="CLAW Main Dashboard" width="90%">
+</td>
+</tr>
+</table>
+</div>
+
+<div align="center">
+<table>
+<tr>
+<td width="33%">
+<strong>⚙️ Skills Library</strong><br><br>
+Reusable markdown workflows: CSV analysis, PDF processing, RAG retrieval, report generation, and forecasting.
+</td>
+<td width="33%">
+<strong>🧠 Memory Management</strong><br><br>
+Long-term semantic memory with pgvector. Store, recall, and manage facts across sessions.
+</td>
+<td width="34%">
+<strong>📋 Session History</strong><br><br>
+Track all conversations, tool calls, approvals, and execution results with full persistence.
+</td>
+</tr>
+<tr>
+<td align="center">
+<img src="docs/screenshots/claw-skills.png" alt="CLAW Skills" width="95%">
+</td>
+<td align="center">
+<img src="docs/screenshots/claw-memory.png" alt="CLAW Memory" width="95%">
+</td>
+<td align="center">
+<img src="docs/screenshots/claw-sessions.png" alt="CLAW Sessions" width="95%">
+</td>
+</tr>
+</table>
+</div>
+
+<div align="center">
+<table>
+<tr>
+<td width="100%">
+<strong>✨ New Session Interface</strong><br><br>
+Clean, minimal UI for starting fresh agent conversations with context preservation.
+</td>
+</tr>
+<tr>
+<td align="center">
+<img src="docs/screenshots/claw-new-session.png" alt="CLAW New Session" width="70%">
+</td>
+</tr>
+</table>
+</div>
+
+---
+
+### Stockroom — Production SaaS (Cloudflare Workers)
+
+Multi-tenant sales operations platform with OAuth 2.0, RBAC, D1 database, Durable Objects, and metered billing via Stripe.
+
+> **Live at:** `https://stockroom-sales.meenathemes.workers.dev` · **Captured:** 2026-12-08
+
+<div align="center">
+<table>
+<tr>
+<td width="50%">
+<strong>🏠 Service Root</strong><br><br>
+Health check endpoint confirming Worker is live and responsive.
+</td>
+<td width="50%">
+<strong>🔐 OAuth Dashboard</strong><br><br>
+OAuth 2.1 + PKCE authentication with embedded dashboard widget for plan & usage tracking.
+</td>
+</tr>
+<tr>
+<td align="center">
+<img src="docs/screenshots/home.png" alt="Stockroom Home" width="95%">
+</td>
+<td align="center">
+<img src="docs/screenshots/dashboard.png" alt="Stockroom Dashboard" width="95%">
+</td>
+</tr>
+</table>
+</div>
+
+<div align="center">
+<table>
+<tr>
+<td width="33%">
+<strong>📊 Dashboard Widget</strong><br><br>
+Iframe-embedded MCP App showing subscription plan and usage metrics.
+</td>
+<td width="33%">
+<strong>✅ Checkout Success</strong><br><br>
+Stripe post-payment confirmation page with order details and next steps.
+</td>
+<td width="34%">
+<strong>❌ Checkout Canceled</strong><br><br>
+Payment cancellation handling with option to retry checkout.
+</td>
+</tr>
+<tr>
+<td align="center">
+<img src="docs/screenshots/widget.png" alt="Dashboard Widget" width="95%">
+</td>
+<td align="center">
+<img src="docs/screenshots/success.png" alt="Checkout Success" width="95%">
+</td>
+<td align="center">
+<img src="docs/screenshots/cancel.png" alt="Checkout Canceled" width="95%">
+</td>
+</tr>
+</table>
+</div>
+
+<div align="center">
+<table>
+<tr>
+<td width="100%">
+<strong>🔑 OAuth Protected Resource Metadata</strong><br><br>
+MCP resource metadata endpoint listing authentication servers, bearer methods, and supported scopes.
+</td>
+</tr>
+<tr>
+<td align="center">
+<img src="docs/screenshots/oauth-metadata.png" alt="OAuth Metadata" width="70%">
+</td>
+</tr>
+</table>
+</div>
+
+---
+
 ### learn-mcp (Tutorial)
 
 ```bash
@@ -142,6 +293,91 @@ cd /mnt/workingdir/piaic_projects/learn-mcp
 
 Step-by-step guide to building MCP servers on Cloudflare Workers.
 See [learn-mcp/README.md](../learn-mcp/README.md)
+
+---
+
+## 🔗 Live Services & Demo Videos
+
+### Live Deployments
+
+| Service | URL | Status |
+|---------|-----|--------|
+| **Stockroom SaaS** | [stockroom-sales.meenathemes.workers.dev](https://stockroom-sales.meenathemes.workers.dev) | ✅ Live |
+| **Stockroom MCP Endpoint** | [stockroom-sales.meenathemes.workers.dev/mcp](https://stockroom-sales.meenathemes.workers.dev/mcp) | ✅ Active |
+| **CLAW Local** | `http://localhost:8787` | Local (after `docker compose up`) |
+
+**📋 Status Reports:**
+- [Stockroom Complete Status](STOCKROOM_STATUS.md) — Tenant seeding, permissions, dashboard, and production readiness
+
+### Demo Videos
+
+Watch the platform in action:
+
+<div align="center">
+<table>
+<tr>
+<td width="50%">
+<strong>🎬 Stockroom Platform Demo</strong><br><br>
+Multi-tenant SaaS walkthrough with OAuth, dashboard, and Stripe integration.
+</td>
+<td width="50%">
+<strong>🤖 CLAW Agent Demo</strong><br><br>
+AI agent interface with tools, skills, and session management.
+</td>
+</tr>
+<tr>
+<td align="center">
+<a href="docs/videos/stockroom_demo.mp4">
+<img src="docs/videos/stockroom_demo_thumb.jpg" alt="Stockroom Platform Demo" width="95%">
+</a>
+<br>
+📥 Download: [stockroom_demo.mp4](docs/videos/stockroom_demo.mp4) (671 KB)
+</td>
+<td align="center">
+<a href="docs/videos/claw_demo.mp4">
+<img src="docs/videos/claw_demo_thumb.jpg" alt="CLAW Agent Demo" width="95%">
+</a>
+<br>
+📥 Download: [claw_demo.mp4](docs/videos/claw_demo.mp4) (4.2 MB)
+</td>
+</tr>
+</table>
+</div>
+
+<div align="center">
+<table>
+<tr>
+<td width="100%">
+<strong>🎥 CLAW Extended Demo</strong><br><br>
+Full feature demonstration with all capabilities.
+</td>
+</tr>
+<tr>
+<td align="center">
+<a href="docs/videos/claw_demo_take2.mp4">
+<img src="docs/videos/claw_demo_take2_thumb.jpg" alt="CLAW Extended Demo" width="70%">
+</a>
+<br>
+📥 Download: [claw_demo_take2.mp4](docs/videos/claw_demo_take2.mp4) (8.5 MB)
+</td>
+</tr>
+</table>
+</div>
+
+### Documentation Links
+
+| Resource | Purpose |
+|----------|---------|
+| [docs/getting-started.md](docs/getting-started.md) | Quick setup & first steps |
+| [docs/web-ui.md](docs/web-ui.md) | Web interface guide |
+| [docs/architecture.md](docs/architecture.md) | System architecture |
+| [docs/api.md](docs/api.md) | HTTP API reference |
+| [docs/tools-and-skills.md](docs/tools-and-skills.md) | Tool catalog & skills |
+| [docs/cli.md](docs/cli.md) | CLI command reference |
+| [docs/operations.md](docs/operations.md) | Configuration & operations |
+| [docs/demo-video.md](docs/demo-video.md) | Video setup guide |
+
+---
 
 ## Using CLAW
 
