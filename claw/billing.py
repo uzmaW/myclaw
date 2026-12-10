@@ -8,7 +8,7 @@ from typing import Any
 import stripe
 
 from .config import settings
-from .db import execute, fetchval, query_one
+from .db import execute, query_one
 
 # Configure Stripe
 stripe.api_key = os.getenv("STRIPE_SECRET_KEY", settings.stripe_secret_key if hasattr(settings, "stripe_secret_key") else None)

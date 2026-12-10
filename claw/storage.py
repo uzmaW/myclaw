@@ -13,7 +13,7 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import BinaryIO
 
-from .usage import track_usage, QuotaExceededError
+from .usage import track_usage
 
 
 class StorageBackend(ABC):
