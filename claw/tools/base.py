@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Awaitable, Callable
 
 from ..config import Settings, ensure_dirs, get_settings
+from ..tenancy import tenant_scope, tenant_workspace
 
 SAFE = "safe"
 PRIVILEGED = "privileged"
@@ -22,13 +23,24 @@ class ToolContext:
     settings: Settings
     session_id: int | None = None
     run_id: str = ""
+    tenant_id: str = "default"
+    user_id: str = ""
+    role: str = ""
     auto_approve: bool = False
     approver: Callable[[str, str, dict[str, Any]], Awaitable[bool]] | None = None
     on_event: Callable[[dict[str, Any]], Awaitable[None]] | None = None
 
     @property
     def workspace(self) -> Path:
-        return self.settings.workspace
+        return tenant_workspace(self.settings.workspace, self.tenant_id)
+
+    def ensure_dirs(self) -> None:
+        for path in (
+            self.workspace,
+            self.workspace / "uploads",
+            self.workspace / "outputs",
+        ):
+            path.mkdir(parents=True, exist_ok=True)
 
     def resolve(self, path: str) -> Path:
         """Resolve a user path against the workspace, rejecting escapes."""
@@ -36,9 +48,12 @@ class ToolContext:
         if not p.is_absolute():
             p = self.workspace / p
         resolved = p.resolve()
-        root = self.settings.workspace.resolve()
+        root = self.workspace.resolve()
         if resolved != root and root not in resolved.parents:
             raise PermissionError(f"path escapes workspace: {path}")
+        relative = resolved.relative_to(root)
+        if relative.parts and relative.parts[0] == "tenants":
+            raise PermissionError("the tenants directory is reserved")
         return resolved
 
     async def emit(self, event: dict[str, Any]) -> None:
@@ -82,6 +97,7 @@ class Tool:
     parameters: dict[str, Any]
     handler: Callable[..., Any]
     risk: str = SAFE
+    category: str = "Other"
 
     def schema(self) -> dict[str, Any]:
         return {
@@ -102,6 +118,7 @@ def tool(
     description: str,
     parameters: dict[str, Any] | None = None,
     risk: str = SAFE,
+    category: str = "Other",
 ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     def wrap(fn: Callable[..., Any]) -> Callable[..., Any]:
         REGISTRY[name] = Tool(
@@ -111,6 +128,7 @@ def tool(
             or {"type": "object", "properties": {}, "required": []},
             handler=fn,
             risk=risk,
+            category=category,
         )
         return fn
 
@@ -148,12 +166,12 @@ def _missing_name(exc: Exception) -> str:
     return ""
 
 
-def _suggest_path(exc: Exception) -> str:
+def _suggest_path(exc: Exception, workspace: Path | None = None) -> str:
     """If the workspace has a file with that name, return its relative path."""
     name = _missing_name(exc)
     if not name:
         return ""
-    root = get_settings().workspace
+    root = workspace or get_settings().workspace
     if not root.exists():
         return ""
     lowered = name.lower()
@@ -171,23 +189,27 @@ def _suggest_path(exc: Exception) -> str:
     return ""
 
 
-def _hint_for(exc: Exception) -> str:
+def _hint_for(exc: Exception, workspace: Path | None = None) -> str:
     if isinstance(exc, PermissionError):
         return " | hint: pass a path inside the workspace (uploads/ or outputs/), not an absolute host path"
     if isinstance(exc, FileNotFoundError):
-        suggestion = _suggest_path(exc)
+        suggestion = _suggest_path(exc, workspace)
         if suggestion:
             return f" | hint: the file exists at `{suggestion}` — retry with that path"
         return " | hint: run list_files first to see the available paths"
     return ""
 
 
-async def call_tool(name: str, arguments: dict[str, Any], ctx: ToolContext) -> ToolResult:
+async def call_tool(
+    name: str, arguments: dict[str, Any], ctx: ToolContext
+) -> ToolResult:
     load_all_tools()
     settings = ctx.settings
     entry = REGISTRY.get(name)
     if entry is None:
-        return ToolResult(f"Unknown tool: {name}. Available: {', '.join(sorted(REGISTRY))}", ok=False)
+        return ToolResult(
+            f"Unknown tool: {name}. Available: {', '.join(sorted(REGISTRY))}", ok=False
+        )
 
     if entry.risk == PRIVILEGED and not ctx.auto_approve:
         allowed = await ctx.request_approval(name, arguments)
@@ -200,9 +222,11 @@ async def call_tool(name: str, arguments: dict[str, Any], ctx: ToolContext) -> T
 
     started = time.perf_counter()
     try:
-        raw = entry.handler(ctx, **arguments)
-        if asyncio.iscoroutine(raw):
-            raw = await raw
+        with tenant_scope(ctx.tenant_id):
+            ctx.ensure_dirs()
+            raw = entry.handler(ctx, **arguments)
+            if asyncio.iscoroutine(raw):
+                raw = await raw
         if isinstance(raw, ToolResult):
             result = raw
         elif isinstance(raw, dict):
@@ -213,7 +237,7 @@ async def call_tool(name: str, arguments: dict[str, Any], ctx: ToolContext) -> T
         result = ToolResult(f"Bad arguments for {name}: {exc}", ok=False)
     except Exception as exc:  # noqa: BLE001 - tools must never crash the agent
         detail = f"\n{traceback.format_exc(limit=3)}" if settings.debug else ""
-        hint = _hint_for(exc)
+        hint = _hint_for(exc, ctx.workspace)
         result = ToolResult(f"{name} failed: {exc}{hint}{detail}", ok=False)
 
     text = result.output
@@ -237,6 +261,7 @@ def load_all_tools() -> None:
         return
     from . import (  # noqa: F401
         data,
+        database,
         exec as exec_tools,
         files,
         forecast,
@@ -244,6 +269,8 @@ def load_all_tools() -> None:
         memory_tools,
         pdf,
         rag,
+        sessions,
+        stockroom,
         subagent,
     )
 

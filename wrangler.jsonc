@@ -1,0 +1,26 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "claw-auth",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-11-29",
+	"compatibility_flags": ["nodejs_compat_v2"],
+	"account_id": "a0852216ac4eb41effcf7e77a6d07e7f",
+	"workers_dev": true,
+	"d1_databases": [
+		{
+			"binding": "AUTH_DB",
+			"database_name": "stockroom-auth",
+			"migrations_dir": "migrations"
+		}
+	],
+	"vars": {
+		"ENABLE_DCR": "true"
+	},
+	"secrets": {
+		"required": ["BETTER_AUTH_SECRET"]
+	},
+	"observability": {
+		"enabled": true
+	},
+	"upload_source_maps": true
+}

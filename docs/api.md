@@ -9,6 +9,7 @@ streams **NDJSON**.
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/` | the single-file web UI (`claw/web/static/index.html`) |
+| `GET` | `/mcp-app` | standalone browser preview of the separate MCP Apps UI |
 | `GET` | `/api/status` | health + counts: model, llm/embed/database booleans, memories, documents, chunks, workspace, `supported_types`, `max_steps` |
 | `GET` | `/api/sessions` | list sessions (newest first: id, title, message count, timestamps) |
 | `POST` | `/api/sessions` | create a session (`{"title": "…"}`) |
@@ -25,6 +26,87 @@ streams **NDJSON**.
 | `DELETE` | `/api/memories/{id}` | forget one |
 | `GET` | `/api/skills` | name, description, triggers, always-on flag |
 | `GET` | `/api/tools` | name, risk (`safe` / `privileged`), description |
+| `POST` | `/mcp` | Streamable HTTP MCP endpoint: registry tools, `ask_claw`, `claw_identity`, `open_claw_app` |
+
+## MCP server
+
+`/mcp` is a Streamable HTTP MCP endpoint. By default it is unauthenticated for local use.
+For remote MCP clients, configure OAuth against the Cloudflare auth Worker:
+
+```bash
+CLAW_MCP_AUTH_ISSUER=https://claw-auth.meenathemes.workers.dev/api/auth
+CLAW_MCP_IDENTITY_URL=https://claw-auth.meenathemes.workers.dev/identity
+CLAW_MCP_PUBLIC_URL=https://claw.example.com
+CLAW_MCP_REQUIRED_SCOPE=mcp:tools
+```
+
+`/mcp` then serves RFC 9728 protected-resource metadata at
+`/.well-known/oauth-protected-resource/mcp` and advertises the Worker as its
+authorization server. Tokens are verified by the Worker’s `/identity` endpoint;
+the returned user, company, role, client, scopes, and expiry become the caller’s
+trusted MCP identity. The raw bearer token is never forwarded to Claw tools or
+upstream services. Membership and role are re-checked by the Worker on every call.
+
+The Worker must issue tokens for the public Claw resource. Set its
+`MCP_RESOURCE_URL` to the same public URL as `CLAW_MCP_PUBLIC_URL` plus `/mcp`.
+Clients can use CIMD (preferred) or DCR; the Worker also supports SSO once an IdP
+is configured. Set `CLAW_MCP_TOKEN`/`CLAW_MCP_TENANT` only for the local static-token
+fallback. The token’s identity is available through the `claw_identity` tool.
+
+Tenant data is isolated by forced Postgres RLS and by separate
+`data/tenants/<tenant>/` workspaces; existing data belongs to `default`.
+The endpoint exposes every registered tool with the same names and schemas as
+`/api/tools`, plus `ask_claw`, which runs the full agent loop.
+
+### MCP Apps UI
+
+The separate MCP Apps layer is exposed by:
+
+- `open_claw_app` — a model-visible entry tool whose `_meta.ui.resourceUri` is
+  `ui://claw/app`.
+- `ui://claw/app` — a `text/html;profile=mcp-app` resource containing the offline,
+  self-contained app bundle. It uses the vendored `@modelcontextprotocol/ext-apps`
+  bridge and calls `ask_claw`, `list_files`, `rag_documents`, `list_sessions`, and
+  `claw_identity` through the host.
+- `/mcp-app` — the same HTML outside an MCP host, with a standalone `/api/chat`
+  fallback. The existing `/` UI is unchanged.
+
+The resource needs no CDN or other outbound asset request. Hosts that do not support
+MCP Apps can still use the entry tool's text result or the normal MCP tools.
+
+Privileged tools request approval through MCP elicitation; clients that cannot elicit
+can use `ask_claw` with `auto_approve` when the user has authorised it.
+
+Tool results are designed for both models and UIs:
+
+- `content` carries the human-readable output.
+- `structuredContent` is `{ok, output, data?}` for direct tools and
+  `{ok, text, session_id?, steps?, error?}` for `ask_claw`.
+- Every tool declares an `outputSchema` matching its structured result, so clients can
+  validate responses and render typed results.
+- Annotations mark read-only, destructive, idempotent, and open-world tools; see
+  `READ_ONLY_TOOLS`, `DESTRUCTIVE_TOOLS`, and `OPEN_WORLD_TOOLS` in
+  `claw/mcp_server.py`.
+
+### Resources
+
+| URI | Contents |
+|---|---|
+| `claw://workspace` | JSON inventory of workspace files |
+| `claw://workspace/{path*}` | a text file from the workspace, with its MIME type |
+| `claw://sessions/{session_id}` | one chat transcript as JSON |
+| `claw://skills` | markdown catalog of installed skills |
+| `claw://skills/{name}` | one full skill workflow |
+| `ui://claw/app` | self-contained MCP Apps HTML workspace |
+
+### Prompts
+
+| Name | Arguments | Purpose |
+|---|---|---|
+| `summarize-workspace` | `focus?` | inventory and summarise the workspace |
+| `analyze-csv` | `path`, `question?` | profile a CSV and answer a grounded question |
+| `grounded-answer` | `question` | answer from the knowledge base with chunk citations |
+| `ask-claw` | `message` | route a request through the full agent loop |
 
 ## `POST /api/chat`
 

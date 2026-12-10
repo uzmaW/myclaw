@@ -24,6 +24,7 @@ def _open(ctx: ToolContext, path: str):
         "properties": {"path": {"type": "string"}},
         "required": ["path"],
     },
+    category="PDF",
 )
 def list_pdf_pages(ctx: ToolContext, path: str) -> ToolResult:
     target, reader = _open(ctx, path)
@@ -52,6 +53,7 @@ def list_pdf_pages(ctx: ToolContext, path: str) -> ToolResult:
         },
         "required": ["path"],
     },
+    category="PDF",
 )
 def read_pdf(ctx: ToolContext, path: str, pages: str | None = None, max_chars: int = 24000) -> ToolResult:
     target, reader = _open(ctx, path)
@@ -99,6 +101,7 @@ def read_pdf(ctx: ToolContext, path: str, pages: str | None = None, max_chars: i
         },
         "required": ["path"],
     },
+    category="PDF",
 )
 def pdf_tables(ctx: ToolContext, path: str, pages: str | None = None) -> ToolResult:
     target, reader = _open(ctx, path)

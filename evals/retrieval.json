@@ -1,0 +1,68 @@
+{
+  "description": "Deterministic lexical retrieval checks for the citation/abstain contract.",
+  "top_k": 3,
+  "min_score": 0.19,
+  "passages": [
+    {
+      "chunk_id": 1,
+      "document": "discount-policy.md",
+      "chunk_index": 0,
+      "content": "New customer discounts are capped at 10 percent and require manager approval for any larger discount."
+    },
+    {
+      "chunk_id": 2,
+      "document": "returns-policy.md",
+      "chunk_index": 0,
+      "content": "Opened items may be returned within 14 days when the receipt and original packaging are available."
+    },
+    {
+      "chunk_id": 3,
+      "document": "catalog.md",
+      "chunk_index": 0,
+      "content": "The ArcticBox vaccine carrier provides cold storage at 2 to 8 degrees Celsius for 48 hours."
+    },
+    {
+      "chunk_id": 4,
+      "document": "credit-terms.md",
+      "chunk_index": 0,
+      "content": "Approved business accounts have 30 day credit terms and invoices are payable by bank transfer."
+    },
+    {
+      "chunk_id": 5,
+      "document": "discount-policy.md",
+      "chunk_index": 1,
+      "content": "Educational institutions receive a standard 5 percent discount after verification."
+    }
+  ],
+  "questions": [
+    {
+      "question": "What is the maximum discount for a new customer?",
+      "expected_document": "discount-policy.md",
+      "expected_chunk": 0
+    },
+    {
+      "question": "Can I return an opened item with a receipt?",
+      "expected_document": "returns-policy.md",
+      "expected_chunk": 0
+    },
+    {
+      "question": "Which carrier keeps vaccines cold for two days?",
+      "expected_document": "catalog.md",
+      "expected_chunk": 0
+    },
+    {
+      "question": "When are approved business invoices due?",
+      "expected_document": "credit-terms.md",
+      "expected_chunk": 0
+    },
+    {
+      "question": "What discount do schools receive?",
+      "expected_document": "discount-policy.md",
+      "expected_chunk": 1
+    },
+    {
+      "question": "Who won the 2024 Olympic 100 metre sprint?",
+      "abstain": true
+    }
+  ]
+}

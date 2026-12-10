@@ -84,7 +84,17 @@ services:
     environment:
       CLAW_LLM_BASE_URL: http://llm:8080/v1
       CLAW_EMBED_BASE_URL: http://llm-embed:8080/v1
-      CLAW_DB_URL: postgresql://claw:claw@db:5432/claw
+      CLAW_DB_URL: postgresql://claw_app:claw@db:5432/claw
+      CLAW_MCP_TOKEN: ${CLAW_MCP_TOKEN:-}
+      CLAW_MCP_TENANT: ${CLAW_MCP_TENANT:-default}
+      CLAW_MCP_AUTH_ISSUER: ${CLAW_MCP_AUTH_ISSUER:-}
+      CLAW_MCP_IDENTITY_URL: ${CLAW_MCP_IDENTITY_URL:-}
+      CLAW_MCP_PUBLIC_URL: ${CLAW_MCP_PUBLIC_URL:-}
+      CLAW_MCP_REQUIRED_SCOPE: ${CLAW_MCP_REQUIRED_SCOPE:-mcp:tools}
+      CLAW_MCP_AUTH_TIMEOUT: ${CLAW_MCP_AUTH_TIMEOUT:-5}
+      CLAW_STOCKROOM_URL: ${CLAW_STOCKROOM_URL:-}
+      CLAW_STOCKROOM_INTERNAL_KEY: ${CLAW_STOCKROOM_INTERNAL_KEY:-}
+      CLAW_STOCKROOM_TIMEOUT: ${CLAW_STOCKROOM_TIMEOUT:-10}
       CLAW_MODEL: ${CLAW_MODEL:-Jan-v3.5-4B-Q4_K_XL}
       CLAW_WORKSPACE: /workspace/data
       CLAW_AUTO_APPROVE: ${CLAW_AUTO_APPROVE:-0}
@@ -94,6 +104,7 @@ services:
       # a single LLM call: local CPU prefill can need 5+ minutes for a long turn
       CLAW_LLM_TIMEOUT: ${CLAW_LLM_TIMEOUT:-900}
       CLAW_CHUNK_SIZE: ${CLAW_CHUNK_SIZE:-800}
+      CLAW_RAG_MIN_SCORE: ${CLAW_RAG_MIN_SCORE:-0.25}
       CLAW_DEBUG: ${CLAW_DEBUG:-0}
       # mail — the local Go sender (emailer/) talks SMTP to this host:port
       CLAW_SMTP_HOST: ${CLAW_SMTP_HOST:-host.docker.internal}

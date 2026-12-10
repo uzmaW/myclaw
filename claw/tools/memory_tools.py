@@ -30,6 +30,7 @@ def _clean(text: str) -> str:
         },
         "required": ["content"],
     },
+    category="Memory",
 )
 async def remember(
     ctx: ToolContext, content: str, kind: str = "fact", source: str = "session"
@@ -70,6 +71,7 @@ async def remember(
         },
         "required": ["query"],
     },
+    category="Memory",
 )
 async def recall_memory(
     ctx: ToolContext, query: str, top_k: int = 5, kind: str | None = None
@@ -106,6 +108,7 @@ async def recall_memory(
         "properties": {"memory_id": {"type": "integer"}},
         "required": ["memory_id"],
     },
+    category="Memory",
 )
 def forget_memory(ctx: ToolContext, memory_id: int) -> ToolResult:
     from ..db import execute

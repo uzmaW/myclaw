@@ -16,3 +16,16 @@ __pycache__/
 .pytest_cache/
 .venv/
 *.egg-info/
+
+# Cloudflare Worker / Node
+node_modules/
+.wrangler/
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+dist/
+*.tsbuildinfo
+
+# Rust build artifacts
+mcp-server-rust/target/
+mcp-desktop-app/src-tauri/target/

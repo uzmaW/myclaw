@@ -2,7 +2,7 @@
 
 ## Tools
 
-23 tools are registered (`GET /api/tools`, or `/tools` in the CLI). Risk levels:
+29 tools are registered (`GET /api/tools`, or `/tools` in the CLI). Risk levels:
 
 * **safe** — runs without asking (still sandboxed to `data/`).
 * **privileged** — always needs approval: `run_shell`, `delete_file`, `rag_forget`.
@@ -39,9 +39,25 @@
 | Tool | Risk | What it does |
 |---|---|---|
 | `rag_ingest` | safe | add a file/folder to the vector store (chunk → embed → store) |
-| `rag_search` | safe | semantic search across every ingested document, top-k passages |
+| `rag_search` | safe | pgvector semantic search with typed document/chunk citations; abstains below `CLAW_RAG_MIN_SCORE` |
 | `rag_documents` | safe | list ingested documents with chunk counts |
 | `rag_forget` | **privileged** | remove a document **and all its chunks** |
+
+### Sessions (paginated application data)
+
+| Tool | Risk | What it does |
+|---|---|---|
+| `list_sessions` | safe | paginated session list with title filters and a `before_id` cursor |
+| `session_summary` | safe | message/tool totals and top tools without loading a full transcript |
+| `create_session` | safe | create an empty session |
+| `delete_session` | **privileged** | delete a session and its messages/tool events |
+
+### Database (Postgres, read-only)
+
+| Tool | Risk | What it does |
+|---|---|---|
+| `db_schema` | safe | list application tables and columns before writing SQL |
+| `db_query` | safe | single SELECT/WITH query in a read-only transaction with a 5 s timeout and row cap |
 
 ### Memory
 

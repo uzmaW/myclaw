@@ -9,8 +9,7 @@ stated together with its error so the model can quote real numbers.
 from __future__ import annotations
 
 import math
-from pathlib import Path
-from typing import Any, Callable
+from typing import Callable
 
 import numpy as np
 import pandas as pd
@@ -196,6 +195,7 @@ def _project_labels(labels: list[str], horizon: int) -> list[str]:
         },
         "required": ["path", "column"],
     },
+    category="Forecasting",
 )
 def forecast_series(
     ctx: ToolContext,

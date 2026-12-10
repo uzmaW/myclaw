@@ -49,9 +49,154 @@ Every setting is an environment variable with the `CLAW_` prefix; put overrides 
 | `CLAW_CHUNK_SIZE` / `CLAW_CHUNK_OVERLAP` | `800` / `120` | capped by the embedding model's 512-token window |
 | `CLAW_EMBED_MAX_CHARS` | `1000` | hard cap per embedded chunk |
 | `CLAW_RAG_TOP_K` | `6` | passages returned by `rag_search` |
+| `CLAW_RAG_MIN_SCORE` | `0.25` | minimum cosine similarity; below this, `rag_search` returns `abstained: true` |
 | `CLAW_EMBED_DIM` | `384` | must match the embedding model |
-| `CLAW_DB_URL` | `postgresql://claw:claw@localhost:5436/claw` | |
+| `CLAW_DB_URL` | `postgresql://claw_app:claw@localhost:5436/claw` | |
 | `CLAW_WORKSPACE` | `/workspace/data` | in-container path of `./data` |
+
+### Tenancy and the database connector
+
+Fresh databases include `scripts/migrations/007-tenancy.sql` through `scripts/init-db.sql`.
+For an existing database, apply it once as the administrative `claw` user:
+
+```bash
+docker compose exec -T db psql -U claw -d claw < scripts/migrations/007-tenancy.sql
+```
+
+The application uses `claw_app` (not the Docker superuser `claw`) because superusers bypass RLS.
+The local development password is `claw`; change it and `CLAW_DB_URL` for any shared deployment.
+The migration is idempotent and adds tenant columns, per-tenant path/KV uniqueness, forced RLS,
+and least-privilege grants.
+
+### MCP OAuth
+
+The auth Worker lives in the repository root (`src/`, `migrations/`, `wrangler.jsonc`).
+It is deployed as `claw-auth` and uses the D1 database `stockroom-auth`.
+
+```bash
+npx wrangler secret put BETTER_AUTH_SECRET
+npx wrangler deploy
+npx wrangler d1 migrations apply AUTH_DB --remote
+npx wrangler deploy --var MCP_RESOURCE_URL:https://<claw-public-host>/mcp
+```
+
+`MCP_RESOURCE_URL` is applied per deployment; repeat the `--var` flag on every
+production deploy or the Worker falls back to its own `/mcp` resource.
+
+The first deploy provisions the `stockroom-auth` D1 database. Apply migrations
+after provisioning; for later schema changes, run the migration before deploying.
+
+For local development:
+
+```bash
+npx wrangler dev --port 8799 --var MCP_RESOURCE_URL:http://localhost:8787/mcp
+```
+
+Then configure the Python MCP resource server:
+
+```bash
+CLAW_MCP_AUTH_ISSUER=http://localhost:8799/api/auth
+CLAW_MCP_IDENTITY_URL=http://localhost:8799/identity
+CLAW_MCP_PUBLIC_URL=http://localhost:8787
+```
+
+Production uses the same variables with the deployed Worker issuer and public
+Claw URL. The Worker re-checks membership and role on every `/identity` call, and
+the bearer token is not passed through to tools. CIMD is preferred; DCR remains
+available as a compatibility fallback. SSO schema is installed but providers are
+disabled until an IdP is configured.
+
+`CLAW_MCP_TOKEN` remains available only as a local static-token fallback;
+`CLAW_MCP_TENANT` assigns that token's tenant. Non-default tenants have separate
+workspaces under `data/tenants/`.
+
+Run the optional cross-tenant matrix against an isolated, migrated database:
+
+```bash
+CLAW_TEST_DB_URL=postgresql://claw_app:claw@localhost:5436/claw   python -m pytest -q tests/test_tenancy.py
+```
+
+## Stockroom sales service
+
+Stockroom is a standalone Cloudflare Worker with its own D1/KV/Queues/Workflow
+resources and its own OAuth audience:
+
+| URL | Purpose |
+|---|---|
+| `https://stockroom-sales.meenathemes.workers.dev` | Stockroom production MCP + internal REST |
+| `https://stockroom-auth.meenathemes.workers.dev` | Stockroom-only Better Auth audience for production |
+| `https://stockroom-auth.meenathemes.workers.dev/identity` | Stockroom bearer identity verification |
+| `https://stockroom-sales-staging.meenathemes.workers.dev` | Stockroom staging MCP + internal REST |
+| `https://stockroom-auth-staging.meenathemes.workers.dev` | Stockroom-only Better Auth audience for staging |
+| `https://stockroom-sales-staging.meenathemes.workers.dev/ui/dashboard` | hosted MCP Apps dashboard host |
+| `https://stockroom-sales.meenathemes.workers.dev/ui/dashboard` | hosted production MCP Apps dashboard host |
+| `https://stockroom-sales.meenathemes.workers.dev/ui/widget/dashboard` | embeddable dashboard MCP App widget |
+
+The hosted MCP Apps UI performs browser OAuth 2.1 + PKCE, then calls MCP
+`tools/call get_dashboard` and posts the structured result into the embedded
+`ui://stockroom/dashboard.html` widget. Stockroom verifies bearer tokens through
+the `AUTH` service binding first and falls back to `AUTH_IDENTITY_URL`; tokens are
+audience-checked against `AUTH_AUDIENCE`.
+
+The hosted dashboard also exposes `Upgrade to Pro` and `Upgrade to Team`, which
+call MCP `upgrade_plan`, create a Stripe subscription checkout, and redirect to
+Stripe. Stripe returns to `/success` or `/cancel`, and
+`/api/stripe/webhook` verifies the signing secret before marking checkout paid
+and changing the company plan.
+
+Stockroom Stripe variables are `STRIPE_SECRET_KEY` or `STRIPE_SECRET`,
+`STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PRO`,
+`STRIPE_PRICE_TEAM`, and `CHECKOUT_BASE_URL`. Current production/staging deploy
+uses Stripe test-mode products/prices and separate webhook endpoints.
+
+Stockroom’s `/mcp` accepts only tokens issued for
+`https://stockroom-sales.meenathemes.workers.dev/mcp`; Claw tokens issued for the
+separate `claw-auth` resource are rejected by the remote-identity audience check.
+The internal `/api/*` surface is protected by `CLAW_STOCKROOM_INTERNAL_KEY`, and
+Claw’s `stockroom_*` tools call that surface with the caller’s tenant/user/role.
+
+MCP Apps widgets are served from `ui://stockroom/*.html`. The intent-driven
+dashboard tool is `get_dashboard`, and its widget is
+`ui://stockroom/dashboard.html`.
+
+Local Stockroom commands:
+
+```bash
+cd services/stockroom
+npm run typecheck
+npm test
+npm run db:migrate:local
+npm run dev
+npm run db:migrate:remote
+npm run deploy
+```
+
+Remote redeploy scripts from repo root:
+
+```bash
+npm run deploy:stockroom                 # production Worker
+npm run deploy:stockroom-staging         # staging Worker
+npm run deploy:stockroom-auth            # production auth resource
+npm run deploy:stockroom-auth-staging    # staging auth resource
+```
+
+Remote rollback:
+
+```bash
+npm run rollback:stockroom               # production Worker
+npm --prefix services/stockroom exec -- wrangler rollback <version-id> --name stockroom-sales --yes
+
+npm run rollback:stockroom-staging       # staging Worker
+npm --prefix services/stockroom exec -- wrangler rollback <version-id> --name stockroom-sales-staging --yes
+```
+
+CI runs Stockroom typecheck/tests and Claw lint/tests in `.github/workflows/tests.yml`.
+`deploy-stockroom.yml` and `rollback-stockroom.yml` are manual GitHub workflows that
+require `secrets.CLOUDFLARE_API_TOKEN` and `secrets.CLOUDFLARE_ACCOUNT_ID`.
+
+`services/stockroom/.env` holds production and staging Stockroom URLs/keys for local
+smoke testing; root `.env` carries the production values so `docker compose` injects
+them into Claw.
 
 ### Ports
 
@@ -99,6 +244,7 @@ Levers, in order of effect:
 docker compose exec claw python -m pytest -q                     # unit tests, no model needed
 docker compose exec claw ruff check claw tests --select F,E9
 docker compose exec claw python -m compileall -q claw
+python3 tests/eval_retrieval.py                         # deterministic citation/abstain eval
 python3 tests/e2e_chat.py "grand total revenue by region"        # real model + DB round trip
 python3 tests/e2e_chat.py "run ls -la" --answer-requests allow   # approval path
 ```
@@ -113,6 +259,16 @@ docker compose restart claw            # code is bind-mounted; restart to pick u
 docker compose down                    # stop (data persists in volumes ./data + claw_pgdata)
 docker compose down -v                 # stop AND wipe the database
 ```
+
+Stockroom capstone check:
+
+```bash
+CLAW_STOCKROOM_INTERNAL_KEY=... ./scripts/stockroom-e2e.sh production
+CLAW_STOCKROOM_STAGING_INTERNAL_KEY=... ./scripts/stockroom-e2e.sh staging
+```
+
+The script seeds an isolated D1 tenant, exercises order/import/queue/report/events,
+verifies unauthenticated MCP 401, then removes the tenant.
 
 Backup:
 
@@ -148,6 +304,8 @@ tar czf data.tgz data/                  # workspace (uploads/outputs)
 * `run_shell`: destructive-command denylist, scrubbed environment, timeout, approval required.
 * Memory is written **only** by the `remember` tool; the system prompt forbids storing secrets;
   every entry is deletable from the UI or `/memory`.
+* Tenant data is protected by forced Postgres RLS through the non-superuser `claw_app` role;
+  the tenant is set at connection startup and is never accepted as a tool argument.
 * No authentication on the API — it binds `0.0.0.0`, so set `CLAW_HOST=127.0.0.1` (or firewall
   8787) before exposing it beyond localhost.
 * No outbound network calls: model, embeddings, database and storage are all local.

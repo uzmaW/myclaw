@@ -1,0 +1,14 @@
+# Local development only. Never commit .dev.vars.
+DEV_TOKEN=local-dev-token
+AUTH_IDENTITY_URL=
+AUTH_AUDIENCE=http://localhost/mcp
+INTERNAL_TOKEN=local-internal-token
+# Stockroom accepts either name for the server-side Stripe API key.
+STRIPE_SECRET_KEY=
+STRIPE_SECRET=
+# Public key is not used by the Stockroom Worker backend; kept for hosted UI clients.
+STRIPE_PUBLISHABLE_KEY=
+STRIPE_WEBHOOK_SECRET=
+STRIPE_PRICE_PRO=
+STRIPE_PRICE_TEAM=
+CHECKOUT_BASE_URL=https://checkout.stripe.com

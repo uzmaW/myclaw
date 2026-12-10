@@ -18,12 +18,30 @@ from ..core import session as sessions
 from ..core.agent import Agent
 from ..db import execute, fetchval, query, query_one
 from ..llm import LLMClient
+from ..mcp_server import mcp_app
+from ..mcp_ui import render_app_html
 from ..tools.base import ToolContext, get_tools, load_all_tools
 from ..tools.rag import rag_ingest, supported_suffixes
+from .auth_routes import router as auth_router
+from .billing_routes import router as billing_router
+from .admin_routes import router as admin_router
+from .auth_middleware import AuthMiddleware, require_auth, get_tenant_id_from_request
+from ..monitoring import init_sentry, get_metrics, get_health_check
 
 settings = ensure_dirs()
-app = FastAPI(title="Claw", version="0.1.0")
+app = FastAPI(title="Claw", version="0.1.0", lifespan=mcp_app.lifespan)
 load_all_tools()
+
+# Initialize monitoring
+init_sentry()
+
+# Add authentication middleware
+app.add_middleware(AuthMiddleware)
+
+# Register routes
+app.include_router(auth_router)
+app.include_router(billing_router)
+app.include_router(admin_router)
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -58,6 +76,12 @@ def _safe_name(name: str) -> str:
 @app.get("/", response_class=HTMLResponse)
 async def index() -> FileResponse:
     return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/mcp-app", response_class=HTMLResponse)
+async def mcp_app_preview() -> HTMLResponse:
+    """Standalone browser preview of the separate MCP Apps UI layer."""
+    return HTMLResponse(render_app_html())
 
 
 @app.get("/api/status")
@@ -98,7 +122,10 @@ async def status() -> dict[str, Any]:
 @app.get("/api/sessions")
 async def api_sessions() -> list[dict[str, Any]]:
     rows = sessions.list_sessions()
-    return [{**r, "updated_at": str(r["updated_at"]), "created_at": str(r["created_at"])} for r in rows]
+    return [
+        {**r, "updated_at": str(r["updated_at"]), "created_at": str(r["created_at"])}
+        for r in rows
+    ]
 
 
 @app.post("/api/sessions")
@@ -146,13 +173,20 @@ async def api_chat(body: ChatRequest, request: Request) -> StreamingResponse:
         future: asyncio.Future = loop.create_future()
         APPROVALS[approval_id] = future
         try:
-            return bool(await asyncio.wait_for(future, timeout=settings.approval_timeout))
+            return bool(
+                await asyncio.wait_for(future, timeout=settings.approval_timeout)
+            )
         except (asyncio.TimeoutError, TimeoutError):
             return False
         finally:
             APPROVALS.pop(approval_id, None)
 
-    ctx = ToolContext(settings=settings, auto_approve=body.auto_approve, on_event=emit, approver=approver)
+    ctx = ToolContext(
+        settings=settings,
+        auto_approve=body.auto_approve,
+        on_event=emit,
+        approver=approver,
+    )
     agent = Agent(ctx=ctx, on_event=emit, auto_approve=body.auto_approve)
 
     async def runner() -> None:
@@ -189,7 +223,9 @@ async def api_approval(approval_id: str, body: ApprovalIn) -> dict[str, Any]:
 
 
 @app.post("/api/upload")
-async def api_upload(files: list[UploadFile] = File(...), ingest: bool = True) -> dict[str, Any]:
+async def api_upload(
+    files: list[UploadFile] = File(...), ingest: bool = True
+) -> dict[str, Any]:
     ensure_dirs()
     saved: list[dict[str, Any]] = []
     for f in files:
@@ -220,12 +256,17 @@ async def api_files() -> list[dict[str, Any]]:
             size = path.stat().st_size
         except OSError:
             continue
+        relative = path.relative_to(settings.workspace)
+        if relative.parts and relative.parts[0] == "tenants":
+            continue
         out.append(
             {
-                "path": str(path.relative_to(settings.workspace)),
+                "path": str(relative),
                 "size": size,
                 "suffix": path.suffix.lower(),
-                "ingested": bool(query_one("SELECT id FROM documents WHERE path = %s", (str(path),))),
+                "ingested": bool(
+                    query_one("SELECT id FROM documents WHERE path = %s", (str(path),))
+                ),
             }
         )
     return out[:300]
@@ -278,7 +319,13 @@ async def api_skills() -> list[dict[str, Any]]:
     from ..core.skills import load_skills
 
     return [
-        {"name": s.name, "description": s.description, "triggers": s.triggers, "always": s.always}
+        {
+            "name": s.name,
+            "description": s.description,
+            "triggers": s.triggers,
+            "always": s.always,
+            "category": s.category,
+        }
         for s in load_skills()
     ]
 
@@ -286,12 +333,46 @@ async def api_skills() -> list[dict[str, Any]]:
 @app.get("/api/tools")
 async def api_tools() -> list[dict[str, Any]]:
     return [
-        {"name": t.name, "description": t.description, "risk": t.risk, "parameters": t.parameters}
+        {
+            "name": t.name,
+            "description": t.description,
+            "risk": t.risk,
+            "category": t.category,
+            "parameters": t.parameters,
+        }
         for t in get_tools()
     ]
 
 
+@app.get("/metrics")
+async def metrics() -> StreamingResponse:
+    """Prometheus metrics endpoint."""
+    content, content_type = get_metrics()
+    return StreamingResponse(
+        iter([content]),
+        media_type=content_type,
+    )
+
+
+@app.get("/health")
+async def health() -> dict[str, Any]:
+    """Health check endpoint for load balancers and monitoring."""
+    health_check = get_health_check()
+    result = await health_check.run_all()
+    
+    # Return 503 if unhealthy
+    status_code = 200 if result["status"] == "healthy" else 503
+    
+    from fastapi import Response
+    return Response(
+        content=json.dumps(result),
+        media_type="application/json",
+        status_code=status_code,
+    )
+
+
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+app.mount("/", mcp_app)
 
 
 def main() -> None:

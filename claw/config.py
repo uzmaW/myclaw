@@ -9,7 +9,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="CLAW_", env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_prefix="CLAW_", env_file=".env", extra="ignore"
+    )
 
     # inference
     llm_base_url: str = "http://localhost:8085/v1"
@@ -30,8 +32,18 @@ class Settings(BaseSettings):
     smtp_timeout: float = 30.0
 
     # database
-    db_url: str = "postgresql://claw:claw@localhost:5436/claw"
+    db_url: str = "postgresql://claw_app:claw@localhost:5436/claw"
     embed_dim: int = 384
+    db_statement_timeout_ms: int = 5000
+
+    # authentication (for multi-tenant SaaS)
+    secret_key: str | None = None  # JWT signing key, auto-generated if not set
+    
+    # billing (Stripe integration)
+    stripe_secret_key: str | None = None
+    stripe_webhook_secret: str | None = None
+    stripe_price_pro: str | None = None
+    stripe_price_enterprise: str | None = None
 
     # agent
     max_steps: int = 8
@@ -55,6 +67,21 @@ class Settings(BaseSettings):
     embed_batch: int = 8
     embed_max_chars: int = 1000
     rag_top_k: int = 6
+    rag_min_score: float = 0.25
+
+    # MCP access — leave the token and auth issuer empty for local-only use
+    mcp_token: str = ""
+    mcp_tenant: str = "default"
+    mcp_auth_issuer: str = ""
+    mcp_identity_url: str = ""
+    mcp_public_url: str = ""
+    mcp_required_scope: str = "mcp:tools"
+    mcp_auth_timeout: float = 5.0
+
+    # Stockroom sales service (standalone Worker). Empty values disable the tools.
+    stockroom_url: str = ""
+    stockroom_internal_key: str = ""
+    stockroom_timeout: float = 10.0
 
     # runtime
     workspace: Path = Path("/workspace/data")
@@ -75,6 +102,9 @@ class Settings(BaseSettings):
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     return Settings()
+
+
+settings = get_settings()
 
 
 def ensure_dirs(settings: Settings | None = None) -> Settings:

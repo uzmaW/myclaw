@@ -92,7 +92,7 @@ cache prefix and forces a full reprocess.
 
 | Tier | Here |
 |---|---|
-| **Tools** | 23 tools under `claw/tools/` — files, data (pandas/DuckDB/matplotlib), forecasting, PDF, exec, RAG, memory, mail, sub-agent delegation. Each is a decorated function with a JSON schema; `tools/base.tool_schemas()` feeds the model. |
+| **Tools** | 29 tools under `claw/tools/` — files, data (pandas/DuckDB/matplotlib), forecasting, PDF, exec, RAG, memory, mail, sub-agent delegation. Each is a decorated function with a JSON schema; `tools/base.tool_schemas()` feeds the model. |
 | **Skills** | `claw/skills/*.md` — front-matter (`name`, `description`, `triggers`, `always`) + a markdown workflow. Selected per message and injected into the prompt. |
 | **Claw** | the agent loop in `core/agent.py` + persistence in `core/session.py` + the HTTP/CLI shells. |
 
@@ -100,13 +100,18 @@ cache prefix and forces a full reprocess.
 
 | Table | Holds |
 |---|---|
-| `sessions` | id, title, created/updated timestamps |
-| `messages` | role (`system/user/assistant/tool`), content, `tool_calls` JSONB, `tool_call_id`, name |
-| `memories` | kind, content, `vector(384)` embedding, hits, last used (HNSW index) |
-| `documents` | one row per ingested file (path unique, status, meta) |
-| `chunks` | chunk text + `vector(384)` embedding per document |
-| `tool_events` | audit log: tool, arguments, result, ok, duration_ms, run_id |
-| `kv` | small key/value store |
+| `sessions` | id, tenant_id, title, created/updated timestamps |
+| `messages` | tenant_id, role (`system/user/assistant/tool`), content, `tool_calls` JSONB, `tool_call_id`, name |
+| `memories` | tenant_id, kind, content, `vector(384)` embedding, hits, last used (HNSW index) |
+| `documents` | one row per ingested file (tenant_id + path unique, status, meta) |
+| `chunks` | tenant_id, chunk text + `vector(384)` embedding per document |
+| `tool_events` | tenant_id, audit log: tool, arguments, result, ok, duration_ms, run_id |
+| `kv` | small key/value store, keyed by tenant_id + key |
+
+Tenant-scoped tables have forced row-level security. The application connects as the
+non-superuser `claw_app` role and sets `app.tenant_id` at connection startup; policies use both
+`USING` and `WITH CHECK`, so missing or mismatched tenant context fails closed. Existing
+single-tenant rows are assigned to `default`.
 
 History sent to the model is rebuilt from `messages` in OpenAI format (`_to_openai`), limited to
 `CLAW_HISTORY_MESSAGES`.
@@ -114,7 +119,10 @@ History sent to the model is rebuilt from `messages` in OpenAI format (`_to_open
 ## Sandbox & trust boundaries
 
 * Every tool path is resolved inside `data/` (`tools/base.resolve`); `..`, absolute paths outside
-  the workspace and symlink escapes are rejected.
+  the workspace and symlink escapes are rejected. Non-default MCP tenants use
+  `data/tenants/<tenant>/`; the `tenants` directory is reserved from the default workspace.
+* The tenant comes from the verified MCP token, never from a tool argument. Agent runs,
+  sub-agents, resources and tool calls carry the same request-scoped tenant context.
 * `run_shell` uses a destructive-command denylist, a scrubbed environment and a timeout, and is
   always `privileged`.
 * `run_python` executes an ephemeral snippet in the workspace with its own timeout.

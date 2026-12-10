@@ -120,6 +120,7 @@ def _supported(path: Path) -> bool:
         },
         "required": ["path"],
     },
+    category="RAG",
 )
 async def rag_ingest(ctx: ToolContext, path: str, recursive: bool = True) -> ToolResult:
     from ..db import query as run
@@ -191,8 +192,10 @@ async def rag_ingest(ctx: ToolContext, path: str, recursive: bool = True) -> Too
 @tool(
     name="rag_search",
     description=(
-        "Semantic search over every ingested document: returns the passages most similar to the query "
-        "with document names and chunk ids. Use before answering questions about uploaded files."
+        "Semantic search over ingested documents. Returns cited passages with document names, "
+        "chunk ids and similarity scores. If nothing passes the similarity threshold, it abstains "
+        "instead of returning a misleading nearest match. Cite the returned chunks or say the "
+        "knowledge base does not cover the question."
     ),
     parameters={
         "type": "object",
@@ -200,16 +203,28 @@ async def rag_ingest(ctx: ToolContext, path: str, recursive: bool = True) -> Too
             "query": {"type": "string"},
             "top_k": {"type": "integer", "default": 6},
             "document": {"type": "string", "description": "Optional filename filter (substring)."},
+            "min_score": {
+                "type": "number",
+                "description": "Minimum cosine similarity (0-1); defaults to CLAW_RAG_MIN_SCORE.",
+            },
         },
         "required": ["query"],
     },
+    category="RAG",
 )
 async def rag_search(
-    ctx: ToolContext, query: str, top_k: int = 6, document: str | None = None
+    ctx: ToolContext,
+    query: str,
+    top_k: int = 6,
+    document: str | None = None,
+    min_score: float | None = None,
 ) -> ToolResult:
     from ..db import query as run
     from ..llm import LLMClient
 
+    settings = ctx.settings
+    threshold = settings.rag_min_score if min_score is None else float(min_score)
+    threshold = min(max(threshold, 0.0), 1.0)
     embedder = LLMClient()
     vector = await embedder.embed_one(query)
     k = min(max(top_k, 1), 20)
@@ -220,7 +235,7 @@ async def rag_search(
     params.extend([vector, k])
     rows = run(
         f"""
-        SELECT c.id AS chunk_id, d.filename, c.chunk_index, c.content,
+        SELECT c.id AS chunk_id, d.path, d.filename, c.chunk_index, c.content,
                1 - (c.embedding <=> %s::vector) AS score
         FROM chunks c
         JOIN documents d ON d.id = c.document_id
@@ -230,24 +245,62 @@ async def rag_search(
         """,
         params,
     )
-    if not rows:
+
+    citations = [
+        {
+            "document": row["filename"],
+            "path": row["path"],
+            "chunk_id": row["chunk_id"],
+            "chunk_index": row["chunk_index"],
+            "score": float(row["score"]),
+        }
+        for row in rows
+        if float(row["score"]) >= threshold
+    ]
+    best_score = max((float(row["score"]) for row in rows), default=0.0)
+    if not citations:
+        message = (
+            "No retrieved passage is close enough to answer this question. "
+            "Say the knowledge base does not cover it rather than guessing. "
+            f"best_score={best_score:.3f}, min_score={threshold:.3f}."
+        )
         return ToolResult(
-            "Knowledge base is empty or nothing matched. Use rag_ingest first, then search again.",
-            ok=False,
+            message,
+            data={
+                "abstained": True,
+                "citations": [],
+                "count": 0,
+                "best_score": best_score,
+                "min_score": threshold,
+            },
         )
+
+    by_chunk = {row["chunk_id"]: row for row in rows}
     blocks = []
-    for r in rows:
+    for citation in citations:
+        row = by_chunk[citation["chunk_id"]]
         blocks.append(
-            f"[{r['filename']} #{r['chunk_index']} | chunk {r['chunk_id']} | "
-            f"{float(r['score']):.2f}]\n{r['content'][:900]}"
+            f"[{citation['document']} #{citation['chunk_index']} | "
+            f"chunk {citation['chunk_id']} | {citation['score']:.2f}]\n"
+            f"{row['content'][:900]}"
         )
-    return ToolResult("\n\n---\n\n".join(blocks), data={"count": len(rows)})
+    return ToolResult(
+        "\n\n---\n\n".join(blocks),
+        data={
+            "abstained": False,
+            "citations": citations,
+            "count": len(citations),
+            "best_score": best_score,
+            "min_score": threshold,
+        },
+    )
 
 
 @tool(
     name="rag_documents",
     description="List documents currently in the vector knowledge base with their chunk counts.",
     parameters={"type": "object", "properties": {}, "required": []},
+    category="RAG",
 )
 def rag_documents(ctx: ToolContext) -> ToolResult:
     from ..db import query as run
@@ -272,6 +325,7 @@ def rag_documents(ctx: ToolContext) -> ToolResult:
     description="Remove a document and all of its chunks from the knowledge base.",
     parameters={"type": "object", "properties": {"document_id": {"type": "integer"}}, "required": ["document_id"]},
     risk=PRIVILEGED,
+    category="RAG",
 )
 def rag_forget(ctx: ToolContext, document_id: int) -> ToolResult:
     from ..db import execute
