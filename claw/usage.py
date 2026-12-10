@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from .db import execute, fetchval, query_one
+from .db import execute, query_one
 
 
 class QuotaExceededError(Exception):

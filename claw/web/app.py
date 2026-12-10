@@ -25,7 +25,7 @@ from ..tools.rag import rag_ingest, supported_suffixes
 from .auth_routes import router as auth_router
 from .billing_routes import router as billing_router
 from .admin_routes import router as admin_router
-from .auth_middleware import AuthMiddleware, require_auth, get_tenant_id_from_request
+from .auth_middleware import AuthMiddleware
 from ..monitoring import init_sentry, get_metrics, get_health_check
 
 settings = ensure_dirs()
